@@ -1,7 +1,14 @@
-package br.com.eurekacode.paymentflow.gateway;
+package br.com.eurekacode.paymentgateway;
 
-import br.com.eurekacode.paymentflow.config.PaymentGatewayProperties;
-import br.com.eurekacode.paymentflow.gateway.SimulatedGatewayLedger.GatewayCall;
+import br.com.eurekacode.paymentflow.gateway.GatewayAuthorizationRequest;
+import br.com.eurekacode.paymentflow.gateway.GatewayAuthorizationResponse;
+import br.com.eurekacode.paymentflow.gateway.GatewayCaptureRequest;
+import br.com.eurekacode.paymentflow.gateway.GatewayCaptureResponse;
+import br.com.eurekacode.paymentflow.gateway.GatewayPaymentView;
+import br.com.eurekacode.paymentflow.gateway.GatewayRefundRequest;
+import br.com.eurekacode.paymentflow.gateway.GatewayRefundResponse;
+import br.com.eurekacode.paymentgateway.SimulatedGatewayLedger.GatewayCall;
+import br.com.eurekacode.paymentgateway.config.GatewaySimulatorProperties;
 import java.time.Duration;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -16,9 +23,9 @@ public class SimulatedGatewayService {
 	private static final Logger log = LoggerFactory.getLogger(SimulatedGatewayService.class);
 
 	private final SimulatedGatewayLedger ledger;
-	private final PaymentGatewayProperties properties;
+	private final GatewaySimulatorProperties properties;
 
-	public SimulatedGatewayService(SimulatedGatewayLedger ledger, PaymentGatewayProperties properties) {
+	public SimulatedGatewayService(SimulatedGatewayLedger ledger, GatewaySimulatorProperties properties) {
 		this.ledger = ledger;
 		this.properties = properties;
 	}

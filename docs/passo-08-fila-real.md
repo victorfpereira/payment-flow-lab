@@ -38,8 +38,9 @@ A ordem inversa vale igual. Publicar de novo o mesmo `AUTHORIZE:pay-8` no broker
 
 ```bash
 docker compose up -d
-.\mvnw.cmd spring-boot:run
 ```
+
+Suba o gateway e, em outro terminal, a aplicação de pagamento. Os comandos estão no [README](../README.md) e em [`passo-09-gateway-separado.md`](passo-09-gateway-separado.md).
 
 - RabbitMQ management: [http://localhost:15673](http://localhost:15673) (`guest` / `guest`)
 - Fila: `payment.commands`
@@ -48,5 +49,5 @@ Roteiro Postman: [`testes-manuais.md`](testes-manuais.md).
 
 ## O que ficou para depois
 
-- Gateway em outro processo
+- Gateway em outro processo — feito no [passo 9](passo-09-gateway-separado.md)
 - Adquirente real, PCI, autenticação

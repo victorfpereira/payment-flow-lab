@@ -5,18 +5,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "payment.gateway")
 public record PaymentGatewayProperties(
+		String baseUrl,
 		Duration connectTimeout,
 		Duration readTimeout,
-		int maxAttempts,
-		String failToken,
-		String slowToken,
-		Duration slowDelay,
-		String captureSlowToken,
-		String refundSlowToken,
-		Duration postSlowDelay,
-		String downToken) {
+		int maxAttempts) {
 
 	public PaymentGatewayProperties {
+		if (baseUrl == null || baseUrl.isBlank()) {
+			throw new IllegalArgumentException("payment.gateway.base-url is required");
+		}
 		if (maxAttempts < 1) {
 			throw new IllegalArgumentException("payment.gateway.max-attempts must be at least 1");
 		}

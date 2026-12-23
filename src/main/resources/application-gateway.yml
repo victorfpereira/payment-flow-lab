@@ -1,0 +1,46 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: payment-gateway-sim
+  datasource:
+    url: jdbc:postgresql://localhost:5433/paymentlab
+    username: paymentlab
+    password: paymentlab
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration
+      - org.springframework.boot.rabbitmq.autoconfigure.health.RabbitHealthContributorAutoConfiguration
+      - org.springframework.boot.rabbitmq.autoconfigure.metrics.RabbitMetricsAutoConfiguration
+
+gateway:
+  simulator:
+    fail-token: tok_fail
+    slow-token: tok_slow
+    slow-delay: 2s
+    capture-slow-token: tok_slow_capture
+    refund-slow-token: tok_slow_refund
+    post-slow-delay: 2s
+    down-token: tok_down
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+  health:
+    db:
+      enabled: true
+    rabbit:
+      enabled: false
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"

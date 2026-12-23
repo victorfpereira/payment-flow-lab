@@ -7,7 +7,6 @@ import br.com.eurekacode.paymentflow.api.AuthorizationRequest;
 import br.com.eurekacode.paymentflow.api.AuthorizationResponse;
 import br.com.eurekacode.paymentflow.api.PaymentResponse;
 import br.com.eurekacode.paymentflow.domain.PaymentStatus;
-import br.com.eurekacode.paymentflow.gateway.SimulatedGatewayLedger;
 import br.com.eurekacode.paymentflow.service.PaymentLabReset;
 import java.math.BigDecimal;
 import java.util.List;
@@ -30,9 +29,6 @@ class PaymentConcurrencyTest extends PostgresTestSupport {
 
 	@LocalServerPort
 	private int port;
-
-	@Autowired
-	private SimulatedGatewayLedger gatewayLedger;
 
 	@Autowired
 	private PaymentLabReset paymentLabReset;

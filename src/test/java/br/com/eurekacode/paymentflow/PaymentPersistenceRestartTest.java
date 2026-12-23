@@ -9,7 +9,6 @@ import br.com.eurekacode.paymentflow.api.AuthorizationResponse;
 import br.com.eurekacode.paymentflow.api.PaymentResponse;
 import br.com.eurekacode.paymentflow.domain.PaymentStatus;
 import br.com.eurekacode.paymentflow.domain.ProcessedCommandStore;
-import br.com.eurekacode.paymentflow.gateway.SimulatedGatewayLedger;
 import br.com.eurekacode.paymentflow.service.PaymentLabReset;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -47,12 +46,12 @@ class PaymentPersistenceRestartTest extends PostgresTestSupport {
 			assertThat(recovered).isNotNull();
 			assertThat(recovered.status()).isEqualTo(PaymentStatus.AUTHORIZED);
 			assertThat(recovered.authorizationCode()).isEqualTo(authorized.authorizationCode());
-			assertThat(restarted.getBean(SimulatedGatewayLedger.class).authorizationCount("pay-persist")).isEqualTo(1);
+			assertThat(gatewayLedger.authorizationCount("pay-persist")).isEqualTo(1);
 
 			ResponseEntity<AuthorizationResponse> replay = postAuthorization(client, "pay-persist", "tok_visa");
 			assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
 			assertThat(replay.getBody()).isEqualTo(authorized);
-			assertThat(restarted.getBean(SimulatedGatewayLedger.class).authorizationCount("pay-persist")).isEqualTo(1);
+			assertThat(gatewayLedger.authorizationCount("pay-persist")).isEqualTo(1);
 		}
 	}
 
@@ -70,7 +69,7 @@ class PaymentPersistenceRestartTest extends PostgresTestSupport {
 			assertThat(capture.getBody().status()).isEqualTo(PaymentStatus.CAPTURE_PENDING);
 
 			await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
-					assertThat(first.getBean(SimulatedGatewayLedger.class).captureCount("pay-persist-cap")).isEqualTo(1));
+					assertThat(gatewayLedger.captureCount("pay-persist-cap")).isEqualTo(1));
 			assertPendingCapture(first);
 		}
 
@@ -84,8 +83,8 @@ class PaymentPersistenceRestartTest extends PostgresTestSupport {
 			assertThat(reconciled).isNotNull();
 			assertThat(reconciled.status()).isEqualTo(PaymentStatus.CAPTURED);
 			assertThat(reconciled.captureId()).startsWith("CAP-");
-			assertThat(restarted.getBean(SimulatedGatewayLedger.class).captureCount("pay-persist-cap")).isEqualTo(1);
-			assertThat(restarted.getBean(SimulatedGatewayLedger.class).authorizationCount("pay-persist-cap")).isEqualTo(1);
+			assertThat(gatewayLedger.captureCount("pay-persist-cap")).isEqualTo(1);
+			assertThat(gatewayLedger.authorizationCount("pay-persist-cap")).isEqualTo(1);
 		}
 	}
 
@@ -99,7 +98,11 @@ class PaymentPersistenceRestartTest extends PostgresTestSupport {
 						"spring.rabbitmq.host=" + RABBIT.getHost(),
 						"spring.rabbitmq.port=" + RABBIT.getAmqpPort(),
 						"spring.rabbitmq.username=" + RABBIT.getAdminUsername(),
-						"spring.rabbitmq.password=" + RABBIT.getAdminPassword())
+						"spring.rabbitmq.password=" + RABBIT.getAdminPassword(),
+						"payment.gateway.base-url=" + GatewayTestProcess.baseUrl(),
+						"payment.gateway.connect-timeout=200ms",
+						"payment.gateway.read-timeout=250ms",
+						"payment.gateway.max-attempts=2")
 				.run();
 	}
 
@@ -126,7 +129,7 @@ class PaymentPersistenceRestartTest extends PostgresTestSupport {
 		assertThat(local.status()).isEqualTo(PaymentStatus.AUTHORIZED);
 		assertThat(local.authorizationCode()).isEqualTo(authorizationCode);
 		assertThat(context.getBean(ProcessedCommandStore.class).find("AUTHORIZE:" + paymentKey)).isPresent();
-		assertThat(context.getBean(SimulatedGatewayLedger.class).authorizationCount(paymentKey)).isEqualTo(1);
+		assertThat(gatewayLedger.authorizationCount(paymentKey)).isEqualTo(1);
 	}
 
 	private void assertPendingCapture(ConfigurableApplicationContext context) {
@@ -139,8 +142,8 @@ class PaymentPersistenceRestartTest extends PostgresTestSupport {
 		assertThat(local.captureId()).isNull();
 		assertThat(context.getBean(ProcessedCommandStore.class).find("AUTHORIZE:pay-persist-cap")).isPresent();
 		assertThat(context.getBean(ProcessedCommandStore.class).find("CAPTURE:pay-persist-cap:cap-persist")).isEmpty();
-		assertThat(context.getBean(SimulatedGatewayLedger.class).authorizationCount("pay-persist-cap")).isEqualTo(1);
-		assertThat(context.getBean(SimulatedGatewayLedger.class).captureCount("pay-persist-cap")).isEqualTo(1);
+		assertThat(gatewayLedger.authorizationCount("pay-persist-cap")).isEqualTo(1);
+		assertThat(gatewayLedger.captureCount("pay-persist-cap")).isEqualTo(1);
 	}
 
 	private ResponseEntity<AuthorizationResponse> postAuthorization(

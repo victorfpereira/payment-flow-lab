@@ -5,7 +5,6 @@ import java.net.http.HttpTimeoutException;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -20,17 +19,14 @@ public class RestPaymentGatewayClient implements PaymentGatewayClient {
 
 	private final RestClient restClient;
 	private final PaymentGatewayProperties properties;
-	private final Environment environment;
 	private final GatewayCircuitBreaker circuitBreaker;
 
 	public RestPaymentGatewayClient(
 			RestClient paymentGatewayRestClient,
 			PaymentGatewayProperties properties,
-			Environment environment,
 			GatewayCircuitBreaker circuitBreaker) {
 		this.restClient = paymentGatewayRestClient;
 		this.properties = properties;
-		this.environment = environment;
 		this.circuitBreaker = circuitBreaker;
 	}
 
@@ -77,7 +73,7 @@ public class RestPaymentGatewayClient implements PaymentGatewayClient {
 			return restClient.post()
 					.uri(gatewayBaseUrl() + "/authorizations")
 					.contentType(MediaType.APPLICATION_JSON)
-					.header(SimulatedGatewayController.IDEMPOTENCY_HEADER, idempotencyKey)
+					.header(GatewayHeaders.IDEMPOTENCY_HEADER, idempotencyKey)
 					.body(request)
 					.retrieve()
 					.onStatus(status -> status.value() == HttpStatus.UNPROCESSABLE_CONTENT.value(), (req, res) -> {
@@ -104,7 +100,7 @@ public class RestPaymentGatewayClient implements PaymentGatewayClient {
 			return restClient.post()
 					.uri(gatewayBaseUrl() + "/captures")
 					.contentType(MediaType.APPLICATION_JSON)
-					.header(SimulatedGatewayController.IDEMPOTENCY_HEADER, idempotencyKey)
+					.header(GatewayHeaders.IDEMPOTENCY_HEADER, idempotencyKey)
 					.body(request)
 					.retrieve()
 					.body(GatewayCaptureResponse.class);
@@ -122,7 +118,7 @@ public class RestPaymentGatewayClient implements PaymentGatewayClient {
 			return restClient.post()
 					.uri(gatewayBaseUrl() + "/refunds")
 					.contentType(MediaType.APPLICATION_JSON)
-					.header(SimulatedGatewayController.IDEMPOTENCY_HEADER, idempotencyKey)
+					.header(GatewayHeaders.IDEMPOTENCY_HEADER, idempotencyKey)
 					.body(request)
 					.retrieve()
 					.body(GatewayRefundResponse.class);
@@ -171,8 +167,11 @@ public class RestPaymentGatewayClient implements PaymentGatewayClient {
 	}
 
 	private String gatewayBaseUrl() {
-		String port = environment.getProperty("local.server.port", environment.getProperty("server.port", "8080"));
-		return "http://127.0.0.1:" + port + "/internal/gateway";
+		String baseUrl = properties.baseUrl();
+		if (baseUrl.endsWith("/")) {
+			return baseUrl.substring(0, baseUrl.length() - 1);
+		}
+		return baseUrl;
 	}
 
 	private boolean isTimeout(Throwable error) {

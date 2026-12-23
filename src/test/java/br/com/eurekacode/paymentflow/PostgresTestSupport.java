@@ -11,9 +11,12 @@ public abstract class PostgresTestSupport {
 	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:16-alpine"));
 	static final RabbitMQContainer RABBIT = new RabbitMQContainer(DockerImageName.parse("rabbitmq:3-management"));
 
+	protected final GatewayLedgerProbe gatewayLedger = new GatewayLedgerProbe();
+
 	static {
 		POSTGRES.start();
 		RABBIT.start();
+		GatewayTestProcess.start();
 	}
 
 	@DynamicPropertySource
@@ -25,5 +28,6 @@ public abstract class PostgresTestSupport {
 		registry.add("spring.rabbitmq.port", RABBIT::getAmqpPort);
 		registry.add("spring.rabbitmq.username", RABBIT::getAdminUsername);
 		registry.add("spring.rabbitmq.password", RABBIT::getAdminPassword);
+		registry.add("payment.gateway.base-url", GatewayTestProcess::baseUrl);
 	}
 }

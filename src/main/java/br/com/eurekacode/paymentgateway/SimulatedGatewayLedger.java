@@ -1,5 +1,6 @@
-package br.com.eurekacode.paymentflow.gateway;
+package br.com.eurekacode.paymentgateway;
 
+import br.com.eurekacode.paymentflow.gateway.GatewayAuthorizationResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.concurrent.ConcurrentHashMap;

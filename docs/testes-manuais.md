@@ -8,19 +8,32 @@ Requisitos: Java 21, Docker, Maven pelo wrapper.
 
 ```bash
 docker compose up -d
+```
+
+O Compose sobe o Postgres **e** o RabbitMQ. Espere os dois healthchecks. Depois suba os dois processos, cada um no seu terminal.
+
+Terminal 1 — gateway simulado:
+
+```bash
+.\mvnw.cmd spring-boot:run -Dspring-boot.run.main-class=br.com.eurekacode.paymentgateway.SimulatedGatewayApplication
+```
+
+Terminal 2 — aplicação de pagamento:
+
+```bash
 .\mvnw.cmd spring-boot:run
 ```
 
-O Compose sobe o Postgres **e** o RabbitMQ. Espere os dois healthchecks antes de iniciar a aplicação.
-
-- API: [http://localhost:8080](http://localhost:8080)
+- API de pagamento: [http://localhost:8080](http://localhost:8080)
+- Gateway simulado: [http://localhost:8081](http://localhost:8081)
+- Saúde do gateway: [http://localhost:8081/actuator/health](http://localhost:8081/actuator/health)
 - Postgres: `localhost:5433` (banco, usuário e senha `paymentlab`)
 - RabbitMQ AMQP: `localhost:5673` (`guest` / `guest`)
 - RabbitMQ management: [http://localhost:15673](http://localhost:15673) (`guest` / `guest`) — fila `payment.commands`
 
-Espere o log de subida do Spring Boot antes de chamar a API. O Flyway aplica o schema no boot. Se o RabbitMQ não estiver no ar, a aplicação não sobe.
+Espere os dois Spring Boot subirem antes de chamar a API. O gateway precisa estar `UP`: timeout, retry e circuit breaker acontecem na chamada de rede para a porta `8081`. O Flyway aplica o schema no boot. Se o RabbitMQ não estiver no ar, a aplicação de pagamento não sobe. Se o gateway não estiver no ar, a autorização falha com erro de comunicação.
 
-No Postman, use a URL base `http://localhost:8080`. Nas chamadas com body, envie `Content-Type: application/json`. Autorização, captura e estorno exigem o header `Idempotency-Key`.
+No Postman, use a URL base `http://localhost:8080`. Nas chamadas com body, envie `Content-Type: application/json`. Autorização, captura e estorno exigem o header `Idempotency-Key`. As rotas `/internal/gateway/*` ficam no processo do gateway, não na API de pagamento.
 
 ## Chamadas no Postman
 
@@ -107,6 +120,13 @@ Esperado: `200`. Com o pagamento já `REFUNDED`, os dois lêem o gateway e mant�
 
 Esperado: `200`, `"status":"UP"`.
 
+Confira também o gateway:
+
+- Método: `GET`
+- URL: `http://localhost:8081/actuator/health`
+
+Esperado: `200`, `"status":"UP"`.
+
 ## Tokens do simulador
 
 Troque só o `cardToken` no body da autorização.
@@ -186,7 +206,7 @@ Atalho pelo recover, com outra chave `pay-slow-2`:
 
 - Replay da mesma `Idempotency-Key` **não** autoriza de novo: a segunda autorização de `pay-1` devolve `200` e o mesmo `AUTH-…`.
 - A fila com a mesma chave devolve a **mesma** autorização: `POST /payments/queue/authorizations` com `pay-1` publica no RabbitMQ e não cria outro `authorizationCode`.
-- Timeout **não** vira sucesso e **não** congela a chave: `tok_slow` responde `504` com `PENDING`. Reenviar a mesma chave, depois que o gateway concluiu, autoriza uma vez. `recover` alinha o local; o POST seguinte devolve `AUTHORIZED`, não o timeout antigo.
+- Timeout **não** vira sucesso e **não** congela a chave: `tok_slow` responde `504` com `PENDING`. A lentidão está no processo `8081`; o pagamento só vê o timeout da chamada. Reenviar a mesma chave, depois que o gateway concluiu, autoriza uma vez. `recover` alinha o local; o POST seguinte devolve `AUTHORIZED`, não o timeout antigo.
 - Recusa **é** terminal: `tok_fail` grava `FAILED`; o replay devolve a recusa.
 - Captura e estorno também são idempotentes pela chave da operação.
 - Captura ou estorno lentos **não** viram sucesso no timeout. `reconcile` ou `recover` alinham o local com o gateway, sem segundo posting.
@@ -197,4 +217,4 @@ Atalho pelo recover, com outra chave `pay-slow-2`:
 .\mvnw.cmd test
 ```
 
-Docker precisa estar em execução: os testes sobem Postgres e RabbitMQ próprios com Testcontainers. O Compose (Postgres `localhost:5433`, RabbitMQ `localhost:5673`) é para a aplicação local, não para o Maven.
+Docker precisa estar em execução: os testes sobem Postgres e RabbitMQ próprios com Testcontainers e iniciam o gateway simulado em outra JVM. O Compose (Postgres `localhost:5433`, RabbitMQ `localhost:5673`) é para o lab local, não para o Maven.

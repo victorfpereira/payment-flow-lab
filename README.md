@@ -4,14 +4,14 @@
 
 Laboratório incremental de **fluxo de pagamento** em Java 21 e Spring Boot — irmão didático dos labs [`kafka-lab`](https://github.com/victorfpereira/kafka-lab) e [`rabbitmq-lab`](https://github.com/victorfpereira/rabbitmq-lab).
 
-Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) · [`docs/passo-07-concorrencia.md`](docs/passo-07-concorrencia.md) · [`docs/passo-08-fila-real.md`](docs/passo-08-fila-real.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md) · [`docs/testes-manuais.md`](docs/testes-manuais.md).
+Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) · [`docs/passo-07-concorrencia.md`](docs/passo-07-concorrencia.md) · [`docs/passo-08-fila-real.md`](docs/passo-08-fila-real.md) · [`docs/passo-09-gateway-separado.md`](docs/passo-09-gateway-separado.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md) · [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
 ## O que este lab demonstra
 
 | Capacidade | Como aparece no código |
 |---|---|
 | Autorização REST | `POST /payments/authorizations` |
-| Gateway simulado | `/internal/gateway/*` (mesmo processo) |
+| Gateway simulado | processo próprio em `:8081`; `/internal/gateway/*` |
 | Timeout na chamada | `read-timeout` no `RestClient` da aplicação |
 | Retry limitado | no máximo `max-attempts` (padrão 2), só em timeout/erro transitório |
 | Idempotência | header `Idempotency-Key` na autorização, captura e estorno |
@@ -27,6 +27,7 @@ Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/
 | Concorrência | API e fila juntas, ou captura/estorno simultâneos, não postam duas vezes |
 | Recuperação de posting | `recover`/`reconcile` fecham captura e estorno incertos sem segundo posting |
 | Fila real | RabbitMQ `payment.commands`; o listener usa o mesmo processador da API |
+| Gateway em outro processo | timeout, retry e circuit breaker na chamada de rede ao simulador |
 
 O gateway simulado também é idempotente: a mesma autorização não gera uma segunda captura, mesmo se o cliente repetir a chamada depois de um timeout.
 
@@ -52,15 +53,17 @@ O gateway simulado também é idempotente: a mesma autorização não gera uma s
 
 **Por que a fila agora é RabbitMQ.** A fila em memória processava na thread do POST. Com o broker, o comando é publicado, um listener consome e o mesmo processador aplica journal e máquina. API e fila da mesma chave continuam autorizando, capturando ou estornando uma vez.
 
-Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md), [`passo-05-persistencia.md`](docs/passo-05-persistencia.md), [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md), [`passo-07-concorrencia.md`](docs/passo-07-concorrencia.md), [`passo-08-fila-real.md`](docs/passo-08-fila-real.md). O teto do lab está em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
+**Por que o gateway saiu do processo.** Timeout, retry e circuito só ensinam a chamada distribuída quando a falha atravessa a rede. O simulador escuta em `8081`; o pagamento em `8080` chama `payment.gateway.base-url`. O ledger continua no Postgres.
+
+Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md), [`passo-05-persistencia.md`](docs/passo-05-persistencia.md), [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md), [`passo-07-concorrencia.md`](docs/passo-07-concorrencia.md), [`passo-08-fila-real.md`](docs/passo-08-fila-real.md), [`passo-09-gateway-separado.md`](docs/passo-09-gateway-separado.md). O teto do lab está em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Stack
 
 | Peça | Uso |
 |------|-----|
-| Java 21 / Spring Boot 4.2.0 | app única |
+| Java 21 / Spring Boot 4.2.0 | app de pagamento (`8080`) e gateway simulado (`8081`) |
 | REST + Validation | API de autorização, captura, estorno e reconcile |
-| RestClient + timeout JDK | chamada ao gateway simulado |
+| RestClient + timeout JDK | chamada de rede ao gateway simulado |
 | Circuit breaker in-process | CLOSED / OPEN / HALF_OPEN na chamada ao gateway |
 | RabbitMQ | fila `payment.commands`, mesmo processador da API |
 | Postgres 16 + Flyway | pagamento, journal de comandos e ledger do gateway |
@@ -74,13 +77,23 @@ Requisitos: Java 21, Docker. Maven entra pelo wrapper.
 
 ```bash
 docker compose up -d
-.\mvnw.cmd test
+```
+
+Terminal 1 — gateway simulado (`8081`):
+
+```bash
+.\mvnw.cmd spring-boot:run -Dspring-boot.run.main-class=br.com.eurekacode.paymentgateway.SimulatedGatewayApplication
+```
+
+Terminal 2 — aplicação de pagamento (`8080`):
+
+```bash
 .\mvnw.cmd spring-boot:run
 ```
 
-No Linux/macOS: `docker compose up -d`, `./mvnw test` e `./mvnw spring-boot:run`.
+No Linux/macOS: `docker compose up -d`, `./mvnw` no lugar de `.\mvnw.cmd`. Suba o gateway antes da API. Saúde do simulador: `http://localhost:8081/actuator/health`.
 
-Os testes sobem Postgres e RabbitMQ próprios com Testcontainers. O Compose é para a aplicação local.
+Os testes sobem Postgres, RabbitMQ e o processo do gateway. O Compose é para o lab local.
 
 Roteiro Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
@@ -145,7 +158,7 @@ POST /payments/{key}/recover
 .\mvnw.cmd test
 ```
 
-Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente, restart com Postgres, retry da mesma chave depois de timeout, concorrência, recuperação de posting e duplicata pelo RabbitMQ. Relatório JaCoCo: `target/site/jacoco/index.html`. Docker precisa estar em execução.
+Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente, restart com Postgres, retry da mesma chave depois de timeout, concorrência, recuperação de posting, duplicata pelo RabbitMQ e a chamada de rede ao gateway em outra JVM. Relatório JaCoCo: `target/site/jacoco/index.html`. Docker precisa estar em execução.
 
 Teste manual no Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
@@ -161,10 +174,10 @@ Teste manual no Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 | 6 | Falha retentável versus recusa terminal | [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) |
 | 7 | Concorrência e recuperação de posting | [`passo-07-concorrencia.md`](docs/passo-07-concorrencia.md) |
 | 8 | Fila real com broker local | [`passo-08-fila-real.md`](docs/passo-08-fila-real.md) |
+| 9 | Gateway simulado em outro processo | [`passo-09-gateway-separado.md`](docs/passo-09-gateway-separado.md) |
 
-Ponto de corte e próximos passos: [`ponto-de-corte.md`](docs/ponto-de-corte.md).
+Ponto de corte e o que ficou de fora: [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Fora de escopo (ainda consciente)
 
-- Gateway em outro processo
 - Adquirente real, PCI, autenticação, antifraude, múltiplas moedas, alta disponibilidade

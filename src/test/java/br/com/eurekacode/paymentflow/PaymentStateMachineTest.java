@@ -12,8 +12,7 @@ import br.com.eurekacode.paymentflow.domain.PaymentStatus;
 import br.com.eurekacode.paymentflow.domain.PaymentTransaction;
 import br.com.eurekacode.paymentflow.domain.PaymentTransactionStore;
 import br.com.eurekacode.paymentflow.gateway.GatewayAuthorizationRequest;
-import br.com.eurekacode.paymentflow.gateway.SimulatedGatewayController;
-import br.com.eurekacode.paymentflow.gateway.SimulatedGatewayLedger;
+import br.com.eurekacode.paymentflow.gateway.GatewayHeaders;
 import br.com.eurekacode.paymentflow.service.PaymentLabReset;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -32,9 +31,6 @@ class PaymentStateMachineTest extends PostgresTestSupport {
 
 	@LocalServerPort
 	private int port;
-
-	@Autowired
-	private SimulatedGatewayLedger gatewayLedger;
 
 	@Autowired
 	private PaymentLabReset paymentLabReset;
@@ -107,10 +103,13 @@ class PaymentStateMachineTest extends PostgresTestSupport {
 		PaymentTransaction pending = PaymentTransaction.pending("pay-recover-pending", request);
 		transactionStore.save(pending);
 
-		restClient.post()
-				.uri("/internal/gateway/authorizations")
+		RestClient.builder()
+				.baseUrl(GatewayTestProcess.baseUrl())
+				.build()
+				.post()
+				.uri("/authorizations")
 				.contentType(MediaType.APPLICATION_JSON)
-				.header(SimulatedGatewayController.IDEMPOTENCY_HEADER, "pay-recover-pending")
+				.header(GatewayHeaders.IDEMPOTENCY_HEADER, "pay-recover-pending")
 				.body(new GatewayAuthorizationRequest(
 						pending.getId(),
 						request.amount(),

@@ -19,16 +19,10 @@ spring:
 
 payment:
   gateway:
+    base-url: http://127.0.0.1:8081/internal/gateway
     connect-timeout: 300ms
     read-timeout: 400ms
     max-attempts: 2
-    fail-token: tok_fail
-    slow-token: tok_slow
-    slow-delay: 2s
-    capture-slow-token: tok_slow_capture
-    refund-slow-token: tok_slow_refund
-    post-slow-delay: 2s
-    down-token: tok_down
 
   circuit:
     failure-threshold: 3

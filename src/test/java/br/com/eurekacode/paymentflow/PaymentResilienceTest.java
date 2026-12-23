@@ -12,7 +12,6 @@ import br.com.eurekacode.paymentflow.domain.FailureReason;
 import br.com.eurekacode.paymentflow.domain.PaymentStatus;
 import br.com.eurekacode.paymentflow.gateway.CircuitState;
 import br.com.eurekacode.paymentflow.gateway.GatewayCircuitBreaker;
-import br.com.eurekacode.paymentflow.gateway.SimulatedGatewayLedger;
 import br.com.eurekacode.paymentflow.service.PaymentLabReset;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -31,9 +30,6 @@ class PaymentResilienceTest extends PostgresTestSupport {
 
 	@LocalServerPort
 	private int port;
-
-	@Autowired
-	private SimulatedGatewayLedger gatewayLedger;
 
 	@Autowired
 	private PaymentLabReset paymentLabReset;
