@@ -4,7 +4,7 @@
 
 Laboratório incremental de **fluxo de pagamento** em Java 21 e Spring Boot — irmão didático dos labs [`kafka-lab`](https://github.com/victorfpereira/kafka-lab) e [`rabbitmq-lab`](https://github.com/victorfpereira/rabbitmq-lab).
 
-Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md).
+Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md) · [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
 ## O que este lab demonstra
 
@@ -72,6 +72,8 @@ No Linux/macOS: `docker compose up -d`, `./mvnw test` e `./mvnw spring-boot:run`
 
 Os testes sobem um Postgres próprio com Testcontainers. O Compose é para a aplicação local.
 
+Roteiro Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
+
 ## Smoke
 
 ```bash
@@ -133,7 +135,9 @@ POST /payments/{key}/recover
 .\mvnw.cmd test
 ```
 
-Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente e restart com Postgres. Relatório JaCoCo: `target/site/jacoco/index.html`.
+Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente e restart com Postgres. Relatório JaCoCo: `target/site/jacoco/index.html`. Docker precisa estar em execução.
+
+Teste manual no Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
 ## Passos
 
