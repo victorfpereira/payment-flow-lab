@@ -8,6 +8,7 @@ import br.com.eurekacode.paymentflow.domain.PaymentTransaction;
 import br.com.eurekacode.paymentflow.domain.PaymentTransactionStore;
 import br.com.eurekacode.paymentflow.gateway.GatewayCaptureRequest;
 import br.com.eurekacode.paymentflow.gateway.GatewayCaptureResponse;
+import br.com.eurekacode.paymentflow.gateway.GatewayCircuitOpenException;
 import br.com.eurekacode.paymentflow.gateway.GatewayCommunicationException;
 import br.com.eurekacode.paymentflow.gateway.GatewayPaymentView;
 import br.com.eurekacode.paymentflow.gateway.GatewayRefundRequest;
@@ -70,6 +71,9 @@ public class PaymentPostingService {
 			catch (GatewayCommunicationException ex) {
 				transaction.markCaptureUnknown(FailureReason.GATEWAY_ERROR);
 			}
+			catch (GatewayCircuitOpenException ex) {
+				transaction.abortCapture(FailureReason.GATEWAY_CIRCUIT_OPEN);
+			}
 			store.save(transaction);
 			log.info(
 					"Capture finished paymentKey={} status={} reason={}",
@@ -110,6 +114,9 @@ public class PaymentPostingService {
 			}
 			catch (GatewayCommunicationException ex) {
 				transaction.markRefundUnknown(FailureReason.GATEWAY_ERROR);
+			}
+			catch (GatewayCircuitOpenException ex) {
+				transaction.abortRefund(FailureReason.GATEWAY_CIRCUIT_OPEN);
 			}
 			store.save(transaction);
 			log.info(

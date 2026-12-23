@@ -9,3 +9,8 @@ payment:
     capture-slow-token: tok_slow_capture
     refund-slow-token: tok_slow_refund
     post-slow-delay: 1s
+    down-token: tok_down
+
+  circuit:
+    failure-threshold: 3
+    wait-duration: 400ms

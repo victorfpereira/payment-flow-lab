@@ -27,9 +27,13 @@ class RestPaymentGatewayClientTest {
 	@Autowired
 	private PaymentGatewayProperties properties;
 
+	@Autowired
+	private GatewayCircuitBreaker circuitBreaker;
+
 	@Test
 	void retriesWithSameIdempotencyKeyAndDoesNotAuthorizeTwice() {
 		ledger.clear();
+		circuitBreaker.reset();
 		GatewayAuthorizationRequest request = new GatewayAuthorizationRequest(
 				"tx-1",
 				new BigDecimal("10.00"),

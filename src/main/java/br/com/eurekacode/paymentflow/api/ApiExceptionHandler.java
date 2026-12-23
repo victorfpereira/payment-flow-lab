@@ -1,5 +1,6 @@
 package br.com.eurekacode.paymentflow.api;
 
+import br.com.eurekacode.paymentflow.gateway.GatewayCircuitOpenException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,5 +24,10 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(InvalidPaymentStateException.class)
 	public ResponseEntity<Map<String, String>> handleInvalidState(InvalidPaymentStateException ex) {
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
+	}
+
+	@ExceptionHandler(GatewayCircuitOpenException.class)
+	public ResponseEntity<Map<String, String>> handleCircuitOpen(GatewayCircuitOpenException ex) {
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", ex.getMessage()));
 	}
 }

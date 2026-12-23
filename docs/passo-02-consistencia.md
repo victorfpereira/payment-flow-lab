@@ -113,5 +113,5 @@ curl -si -X POST http://localhost:8080/payments/pay-split/reconcile
 
 ## O que ficou para os próximos passos
 
-- Circuit breaker na chamada ao gateway.
+- Circuit breaker: [`passo-03-resiliencia.md`](passo-03-resiliencia.md).
 - Máquina de estados da transação com API e fila.

@@ -9,6 +9,8 @@ import br.com.eurekacode.paymentflow.domain.PaymentTransaction;
 import br.com.eurekacode.paymentflow.domain.PaymentTransactionStore;
 import br.com.eurekacode.paymentflow.gateway.GatewayAuthorizationRequest;
 import br.com.eurekacode.paymentflow.gateway.GatewayAuthorizationResponse;
+import br.com.eurekacode.paymentflow.gateway.GatewayCircuitBreaker;
+import br.com.eurekacode.paymentflow.gateway.GatewayCircuitOpenException;
 import br.com.eurekacode.paymentflow.gateway.GatewayCommunicationException;
 import br.com.eurekacode.paymentflow.gateway.GatewayDeclinedException;
 import br.com.eurekacode.paymentflow.gateway.GatewayTimeoutException;
@@ -26,14 +28,17 @@ public class AuthorizationService {
 	private final PaymentTransactionStore store;
 	private final PaymentGatewayClient gatewayClient;
 	private final PaymentLockRegistry locks;
+	private final GatewayCircuitBreaker circuitBreaker;
 
 	public AuthorizationService(
 			PaymentTransactionStore store,
 			PaymentGatewayClient gatewayClient,
-			PaymentLockRegistry locks) {
+			PaymentLockRegistry locks,
+			GatewayCircuitBreaker circuitBreaker) {
 		this.store = store;
 		this.gatewayClient = gatewayClient;
 		this.locks = locks;
+		this.circuitBreaker = circuitBreaker;
 	}
 
 	public AuthorizationResult authorize(String idempotencyKey, AuthorizationRequest request) {
@@ -69,6 +74,7 @@ public class AuthorizationService {
 	public void reset() {
 		store.clear();
 		locks.clear();
+		circuitBreaker.reset();
 	}
 
 	private void completeAuthorization(PaymentTransaction transaction) {
@@ -96,6 +102,9 @@ public class AuthorizationService {
 		}
 		catch (GatewayCommunicationException ex) {
 			transaction.fail(FailureReason.GATEWAY_ERROR);
+		}
+		catch (GatewayCircuitOpenException ex) {
+			transaction.fail(FailureReason.GATEWAY_CIRCUIT_OPEN);
 		}
 		store.save(transaction);
 		log.info(

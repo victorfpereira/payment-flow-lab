@@ -13,7 +13,8 @@ public record PaymentGatewayProperties(
 		Duration slowDelay,
 		String captureSlowToken,
 		String refundSlowToken,
-		Duration postSlowDelay) {
+		Duration postSlowDelay,
+		String downToken) {
 
 	public PaymentGatewayProperties {
 		if (maxAttempts < 1) {

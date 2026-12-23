@@ -30,6 +30,7 @@ public class SimulatedGatewayService {
 				log.info("Gateway idempotency hit for key={}", idempotencyKey);
 				return call.response();
 			}
+			rejectIfDown(request.cardToken());
 			simulateLatency(properties.slowToken().equals(request.cardToken()), properties.slowDelay());
 			GatewayAuthorizationResponse response = decide(request);
 			boolean authorized = response.approved();
@@ -53,6 +54,7 @@ public class SimulatedGatewayService {
 				log.info("Gateway capture idempotency hit for authorizationKey={}", request.authorizationKey());
 				return new GatewayCaptureResponse(call.captureId(), true, null);
 			}
+			rejectIfDown(call.cardToken());
 			simulateLatency(properties.captureSlowToken().equals(call.cardToken()), properties.postSlowDelay());
 			String captureId = "CAP-" + UUID.randomUUID();
 			call.capture(captureId, captureKey);
@@ -72,6 +74,7 @@ public class SimulatedGatewayService {
 				log.info("Gateway refund idempotency hit for authorizationKey={}", request.authorizationKey());
 				return new GatewayRefundResponse(call.refundId(), true, null);
 			}
+			rejectIfDown(call.cardToken());
 			simulateLatency(properties.refundSlowToken().equals(call.cardToken()), properties.postSlowDelay());
 			String refundId = "REF-" + UUID.randomUUID();
 			call.refund(refundId, refundKey);
@@ -105,6 +108,12 @@ public class SimulatedGatewayService {
 			}
 		}
 		return call;
+	}
+
+	private void rejectIfDown(String cardToken) {
+		if (properties.downToken().equals(cardToken)) {
+			throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Gateway unavailable");
+		}
 	}
 
 	private void simulateLatency(boolean slow, Duration delay) {

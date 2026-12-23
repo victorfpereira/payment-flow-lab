@@ -76,6 +76,11 @@ public class PaymentTransaction {
 		this.failureReason = reason;
 	}
 
+	public void abortCapture(String reason) {
+		this.status = PaymentStatus.AUTHORIZED;
+		this.failureReason = reason;
+	}
+
 	public void beginRefund(String refundIdempotencyKey) {
 		this.refundIdempotencyKey = refundIdempotencyKey;
 		this.status = PaymentStatus.REFUND_PENDING;
@@ -90,6 +95,11 @@ public class PaymentTransaction {
 
 	public void markRefundUnknown(String reason) {
 		this.status = PaymentStatus.REFUND_PENDING;
+		this.failureReason = reason;
+	}
+
+	public void abortRefund(String reason) {
+		this.status = PaymentStatus.CAPTURED;
 		this.failureReason = reason;
 	}
 

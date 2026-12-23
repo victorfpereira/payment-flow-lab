@@ -21,34 +21,37 @@ public class RestPaymentGatewayClient implements PaymentGatewayClient {
 	private final RestClient restClient;
 	private final PaymentGatewayProperties properties;
 	private final Environment environment;
+	private final GatewayCircuitBreaker circuitBreaker;
 
 	public RestPaymentGatewayClient(
 			RestClient paymentGatewayRestClient,
 			PaymentGatewayProperties properties,
-			Environment environment) {
+			Environment environment,
+			GatewayCircuitBreaker circuitBreaker) {
 		this.restClient = paymentGatewayRestClient;
 		this.properties = properties;
 		this.environment = environment;
+		this.circuitBreaker = circuitBreaker;
 	}
 
 	@Override
 	public GatewayAuthorizationResponse authorize(String idempotencyKey, GatewayAuthorizationRequest request) {
-		return withRetry(idempotencyKey, () -> callAuthorize(idempotencyKey, request));
+		return circuitBreaker.execute(() -> withRetry(idempotencyKey, () -> callAuthorize(idempotencyKey, request)));
 	}
 
 	@Override
 	public GatewayCaptureResponse capture(String idempotencyKey, GatewayCaptureRequest request) {
-		return withRetry(idempotencyKey, () -> callCapture(idempotencyKey, request));
+		return circuitBreaker.execute(() -> withRetry(idempotencyKey, () -> callCapture(idempotencyKey, request)));
 	}
 
 	@Override
 	public GatewayRefundResponse refund(String idempotencyKey, GatewayRefundRequest request) {
-		return withRetry(idempotencyKey, () -> callRefund(idempotencyKey, request));
+		return circuitBreaker.execute(() -> withRetry(idempotencyKey, () -> callRefund(idempotencyKey, request)));
 	}
 
 	@Override
 	public GatewayPaymentView find(String authorizationKey) {
-		return inquire(authorizationKey);
+		return circuitBreaker.execute(() -> inquire(authorizationKey));
 	}
 
 	private GatewayPaymentView inquire(String authorizationKey) {
@@ -139,7 +142,7 @@ public class RestPaymentGatewayClient implements PaymentGatewayClient {
 			try {
 				return call.get();
 			}
-			catch (GatewayDeclinedException ex) {
+			catch (GatewayDeclinedException | GatewayCircuitOpenException ex) {
 				throw ex;
 			}
 			catch (GatewayTimeoutException | GatewayCommunicationException ex) {

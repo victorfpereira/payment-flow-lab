@@ -10,14 +10,17 @@ import static org.mockito.Mockito.when;
 
 import br.com.eurekacode.paymentflow.api.AuthorizationRequest;
 import br.com.eurekacode.paymentflow.api.IdempotencyConflictException;
+import br.com.eurekacode.paymentflow.config.CircuitBreakerProperties;
 import br.com.eurekacode.paymentflow.domain.FailureReason;
 import br.com.eurekacode.paymentflow.domain.InMemoryPaymentTransactionStore;
 import br.com.eurekacode.paymentflow.domain.PaymentStatus;
 import br.com.eurekacode.paymentflow.gateway.GatewayAuthorizationResponse;
+import br.com.eurekacode.paymentflow.gateway.GatewayCircuitBreaker;
 import br.com.eurekacode.paymentflow.gateway.GatewayDeclinedException;
 import br.com.eurekacode.paymentflow.gateway.GatewayTimeoutException;
 import br.com.eurekacode.paymentflow.gateway.PaymentGatewayClient;
 import java.math.BigDecimal;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,7 +40,8 @@ class AuthorizationServiceTest {
 		authorizationService = new AuthorizationService(
 				new InMemoryPaymentTransactionStore(),
 				gatewayClient,
-				new PaymentLockRegistry());
+				new PaymentLockRegistry(),
+				new GatewayCircuitBreaker(new CircuitBreakerProperties(3, Duration.ofSeconds(5))));
 	}
 
 	@Test

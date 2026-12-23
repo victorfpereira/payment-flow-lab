@@ -26,6 +26,9 @@ public record PostingResult(PaymentResponse body, boolean replayed) {
 				|| FailureReason.REFUND_TIMEOUT.equals(body.failureReason())) {
 			return HttpStatus.GATEWAY_TIMEOUT;
 		}
+		if (FailureReason.GATEWAY_CIRCUIT_OPEN.equals(body.failureReason())) {
+			return HttpStatus.SERVICE_UNAVAILABLE;
+		}
 		if (FailureReason.GATEWAY_ERROR.equals(body.failureReason())) {
 			return HttpStatus.BAD_GATEWAY;
 		}
