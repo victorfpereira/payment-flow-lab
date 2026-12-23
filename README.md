@@ -4,7 +4,7 @@
 
 Laboratório incremental de **fluxo de pagamento** em Java 21 e Spring Boot — irmão didático dos labs [`kafka-lab`](https://github.com/victorfpereira/kafka-lab) e [`rabbitmq-lab`](https://github.com/victorfpereira/rabbitmq-lab).
 
-Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md).
+Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## O que este lab demonstra
 
@@ -39,7 +39,7 @@ O gateway simulado também é idempotente: a mesma autorização não gera uma s
 
 **Por que API e fila passam pelo mesmo processador.** A mesma operação pode chegar duas vezes, por canais diferentes. Sem journal e máquina compartilhados, a fila trataria o comando como trabalho novo. A segunda chegada devolve o resultado liquidado e o gateway não autoriza nem captura de novo. A recuperação lê o adquirente e só avança o estado local.
 
-Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md).
+Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md). O teto atual e o próximo passo estão em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Stack
 
@@ -137,8 +137,11 @@ Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplica
 | 3 | Circuit breaker, timeout e fallback | [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) |
 | 4 | Máquina de estados, API + fila e recuperação | [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) |
 
+Ponto de corte, lacunas e próximo passo (persistência): [`ponto-de-corte.md`](docs/ponto-de-corte.md).
+
 ## Fora de escopo (ainda consciente)
 
-- Persistência Postgres / Redis
+- Persistência Postgres / Redis — próximo passo, descrito em [`ponto-de-corte.md`](docs/ponto-de-corte.md)
 - Fila real (RabbitMQ/Kafka)
-- Gateway real, PCI, autenticação
+- Gateway em outro processo
+- Adquirente real, PCI, autenticação, antifraude, múltiplas moedas, alta disponibilidade

@@ -1,0 +1,77 @@
+# Ponto de corte do laboratório
+
+Os passos 1 a 4 fecharam o recorte didático em um processo. Este documento registra o que o lab já pode afirmar, o que ainda enfraquece essa afirmação, até onde o lab vai avançar e qual é o próximo passo.
+
+Guias dos passos: [`passo-01-autorizacao.md`](passo-01-autorizacao.md) · [`passo-02-consistencia.md`](passo-02-consistencia.md) · [`passo-03-resiliencia.md`](passo-03-resiliencia.md) · [`passo-04-maquina-de-estados.md`](passo-04-maquina-de-estados.md).
+
+## 1. O que o lab já resolve
+
+O lab é **didático e de processo único**. Ele não autoriza a mesma chave duas vezes, não trata timeout como sucesso, reconcilia uma captura incerta, abre o circuito sem confirmar o que o gateway não confirmou e ignora a segunda chegada sequencial da mesma operação pela API ou pela fila. Ainda **não** sustenta a afirmação de integração distribuída de pagamentos em produção.
+
+Essa frase é o teto atual. Os testes e o smoke reproduzem esse comportamento enquanto o processo está no ar. Restart, broker real e adquirente em outro processo ficam fora desse teto.
+
+## 2. O que está sólido hoje
+
+| Capacidade | Onde aparece |
+| --- | --- |
+| Timeout HTTP e retry limitado com a mesma chave | `RestPaymentGatewayClient`, `GatewayClientConfig`, `RestPaymentGatewayClientTest` |
+| Idempotência de autorização, replay e conflito de payload | `AuthorizationService`, `PaymentAuthorizationTest`, `AuthorizationServiceTest` |
+| Gateway simulado idempotente por chave e por pagamento | `SimulatedGatewayService` |
+| Timeout de autorização sem segunda autorização no ledger | `PaymentAuthorizationTest.timeoutMarksTransactionFailedWithoutDuplicatingAuthorization` |
+| Captura incerta em `CAPTURE_PENDING` e reconciliação lendo o gateway | `PaymentPostingService`, `PaymentPostingTest` |
+| Circuit breaker sem autorizar ou capturar no escuro; replay não passa pelo breaker | `GatewayCircuitBreaker`, `PaymentResilienceTest` |
+| Máquina de estados como porta das transições | `PaymentStateMachine` |
+| Segunda chegada sequencial API/fila no mesmo processador | `PaymentCommandProcessor`, `PaymentStateMachineTest` |
+| Recuperação de `PENDING` e de `FAILED`/`GATEWAY_TIMEOUT` quando o gateway já autorizou | `PaymentRecoveryService`, `PaymentStateMachineTest` |
+
+O README e os guias dos passos descrevem as mesmas decisões: timeout ambíguo, retry com a chave original, fallback que falha, journal do comando liquidado.
+
+## 3. Lacunas que enfraquecem essa afirmação
+
+| Lacuna | Por que enfraquece |
+| --- | --- |
+| **Estado em memória** | Transação, journal, locks e ledger do gateway vivem em `ConcurrentHashMap`. Um restart apaga os dois lados da inconsistência. A recuperação só vale enquanto o processo vive. |
+| **Timeout ou circuito congelados como resultado final da chave** | Autorização `FAILED` por `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` ou `GATEWAY_CIRCUIT_OPEN` entra no journal e no store como concluída. O replay da mesma chave devolve essa falha. Depois de um `recover` que alinhou o local para `AUTHORIZED`, um novo POST da autorização ainda pode devolver o `FAILED` antigo. Circuito aberto nem chamou o gateway; a mesma chave não tenta de novo. |
+| **Fila como POST síncrono** | `/payments/queue/...` publica e consome na mesma thread da request. Não há consumidor, ack, atraso nem redelivery. Isso mostra o segundo canal, não uma fila. |
+| **Testes só sequenciais** | Os testes de duplicata chamam API e depois fila, ou o inverso. Não exercitam a mesma chave ao mesmo tempo, nem recover/retry de posting depois de captura ou estorno incertos. |
+| **Gateway simulado no mesmo processo** | O timeout do cliente é real. O adquirente, o ledger e o `Thread.sleep` compartilham o JVM da aplicação. Não há processo, porta nem falha independentes. |
+
+Essas lacunas não apagam o que a seção 1 afirma. Elas impedem subir o teto para integração distribuída.
+
+## 4. Ponto de corte
+
+O lab vai melhorar, nesta ordem de intenção:
+
+1. Persistência do que precisa sobreviver a restart.
+2. Falha retentável versus recusa terminal.
+3. Testes de concorrência e de recuperação de posting.
+4. Broker local de verdade.
+5. Gateway em outro processo.
+
+O lab **não** vai adicionar adquirente real, PCI, antifraude, múltiplas moedas nem alta disponibilidade.
+
+**Por que este corte.** Outra pessoa precisa conseguir subir o lab, reproduzir timeout, idempotência, captura incerta, circuito aberto e a segunda chegada da mesma operação, e partir daí em direção a um processo real. Persistência, falha retentável, testes de corrida, broker local e gateway separado ensinam essa passagem. Adquirente real, PCI, antifraude, várias moedas e alta disponibilidade transformariam o laboratório em produto de pagamento, com outro contrato, outro risco e outro custo de operação.
+
+## 5. Próximo passo: persistência
+
+Ainda não implementar. O passo seguinte grava o que hoje some no restart, para a inconsistência continuar observável depois que o processo volta.
+
+### O que precisa sobreviver a restart
+
+- **Pagamento local.** `idempotencyKey`, `transactionId`, valor, moeda, `merchantId`, `cardToken`, status, `authorizationCode`, `captureId`, `refundId`, chaves de captura e estorno, `failureReason`. Sem isso, `GET`, replay e `recover` não acham o registro que o gateway pode ter confirmado.
+- **Journal de comandos liquidados.** `commandId` (`AUTHORIZE:…`, `CAPTURE:…`, `REFUND:…`, `RECOVER:…`) e o resultado gravado. Sem isso, a segunda chegada depois do restart trata o comando como trabalho novo.
+- **Ledger do gateway simulado.** Autorização, captura, estorno, ids e contadores por chave. Se só o lado local persistir e o ledger zerar, `recover` e `reconcile` leem um adquirente vazio e a lição de inconsistência quebra.
+- **Teste de restart.** Gravar um pagamento (e, num segundo caso, uma captura `CAPTURE_PENDING` com o gateway já capturado), reiniciar o processo ou o contexto com o mesmo armazenamento, e afirmar que o registro local, o journal e o ledger continuam lá. `recover` ou `reconcile` depois do restart deve alinhar o local sem autorizar nem capturar de novo.
+
+Postgres é o candidato já citado nos passos anteriores. Redis pode entrar como apoio; o registro de pagamento e o journal precisam de um armazenamento durável consultável pela chave.
+
+### O que fica fora deste passo
+
+- Distinguir falha retentável de recusa terminal. Continua o comportamento atual da chave `FAILED`; isso é o passo seguinte ao de persistência.
+- Testes de concorrência e de recuperação de posting. Entram depois, sobre o estado já durável.
+- Broker real (RabbitMQ/Kafka) e consumo assíncrono. A fila continua o POST em memória.
+- Gateway em outro processo. O simulador segue no mesmo app; só o ledger dele passa a sobreviver junto com o pagamento.
+- Adquirente real, PCI, autenticação, antifraude, múltiplas moedas, alta disponibilidade, múltiplas instâncias com lock distribuído.
+- Circuit breaker persistido. O estado CLOSED / OPEN / HALF_OPEN pode voltar a CLOSED no boot; o que não pode sumir é o pagamento e o que o gateway já confirmou.
+
+Quando este passo existir, o lab ainda será didático. A diferença é que restart deixa de apagar a inconsistência que os passos 2 e 4 ensinaram a recuperar.
