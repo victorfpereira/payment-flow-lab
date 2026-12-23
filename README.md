@@ -4,7 +4,7 @@
 
 Laboratório incremental de **fluxo de pagamento** em Java 21 e Spring Boot — irmão didático dos labs [`kafka-lab`](https://github.com/victorfpereira/kafka-lab) e [`rabbitmq-lab`](https://github.com/victorfpereira/rabbitmq-lab).
 
-Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md) · [`docs/testes-manuais.md`](docs/testes-manuais.md).
+Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md) · [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
 ## O que este lab demonstra
 
@@ -15,7 +15,7 @@ Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/
 | Timeout na chamada | `read-timeout` no `RestClient` da aplicação |
 | Retry limitado | no máximo `max-attempts` (padrão 2), só em timeout/erro transitório |
 | Idempotência | header `Idempotency-Key` na autorização, captura e estorno |
-| Falha do gateway | autorização vai para `FAILED` |
+| Falha do gateway | timeout, `5xx` e circuito aberto deixam `PENDING` retentável; recusa (`tok_fail`) vai para `FAILED` |
 | Captura e estorno | `POST /payments/{key}/captures` e `.../refunds` |
 | Falha no meio | local `CAPTURE_PENDING` / `REFUND_PENDING`; gateway pode já ter confirmado |
 | Reconciliação | `POST /payments/{key}/reconcile` consulta o gateway e alinha o local |
@@ -23,6 +23,7 @@ Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/
 | Máquina de estados | API e fila entram no mesmo processador; a segunda chegada não reprocessa |
 | Recuperação | `POST /payments/{key}/recover` alinha `PENDING`/`FAILED`/pendências com o gateway |
 | Persistência | pagamento, journal e ledger no Postgres; restart não apaga a inconsistência |
+| Falha retentável | a mesma chave pode tentar de novo depois de timeout, erro transitório ou circuito aberto |
 
 O gateway simulado também é idempotente: a mesma autorização não gera uma segunda captura, mesmo se o cliente repetir a chamada depois de um timeout.
 
@@ -32,7 +33,7 @@ O gateway simulado também é idempotente: a mesma autorização não gera uma s
 
 **Por que o retry não pode duplicar o posting.** Timeout não prova que o gateway falhou. A captura pode ter concluído depois que o cliente desistiu da resposta. O retry reusa a mesma chave, e o simulador recusa uma segunda captura da mesma autorização.
 
-**Se o gateway responder depois do timeout.** No passo 1 a autorização local ia para `FAILED`/`GATEWAY_TIMEOUT`, enquanto o gateway podia ter autorizado. No passo 2 a captura no timeout fica `CAPTURE_PENDING`: a autorização continua válida, mas o posting é incerto. A reconciliação lê o gateway e alinha o registro local.
+**Se o gateway responder depois do timeout.** A autorização local permanece `PENDING`/`GATEWAY_TIMEOUT`, enquanto o gateway pode ter autorizado. A mesma chave pode tentar de novo, ou o `recover` lê o adquirente e alinha o local. Recusa (`tok_fail`) continua `FAILED` terminal. No passo 2 a captura no timeout fica `CAPTURE_PENDING`: a autorização continua válida, mas o posting é incerto. A reconciliação lê o gateway e alinha o registro local.
 
 **Por que reconciliar em vez de só retentar.** O retry fecha o buraco se o cliente voltar. A reconciliação fecha mesmo quando ninguém reenvia o POST: consulta o adquirente e copia `AUTHORIZED`, `CAPTURED` ou `REFUNDED`.
 
@@ -42,7 +43,9 @@ O gateway simulado também é idempotente: a mesma autorização não gera uma s
 
 **Por que persistir pagamento, journal e ledger juntos.** Sem os três, o restart apaga a inconsistência em vez de permitir recuperá-la. O Postgres guarda o registro local, o comando liquidado e o que o gateway simulado já confirmou.
 
-Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md), [`passo-05-persistencia.md`](docs/passo-05-persistencia.md). O teto do lab está em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
+**Por que timeout não congela a chave.** Timeout, `5xx` e circuito aberto não são decisão do emissor. A chave fica `PENDING` e o journal não grava esse resultado. Só `AUTHORIZED` e recusa (`GATEWAY_DECLINED`) são desfecho da autorização.
+
+Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md), [`passo-05-persistencia.md`](docs/passo-05-persistencia.md), [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md). O teto do lab está em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Stack
 
@@ -111,7 +114,7 @@ Tokens do simulador: `tok_visa` (aprova), `tok_fail` (recusa), `tok_slow` (autor
 
 ```text
 POST /payments/authorizations + Idempotency-Key
-  → circuit breaker → AUTHORIZED | FAILED
+  → circuit breaker → AUTHORIZED | FAILED (recusa) | PENDING (timeout, 5xx, circuito aberto)
 
 POST /payments/{key}/captures + Idempotency-Key
   → CAPTURED | CAPTURE_PENDING (timeout) | AUTHORIZED (circuito aberto)
@@ -126,7 +129,7 @@ POST /payments/queue/authorizations + Idempotency-Key
   → mesmo processador da API; duplicata não autoriza de novo
 
 POST /payments/{key}/recover
-  → recupera PENDING, FAILED por timeout ou posting pendente
+  → recupera PENDING ou posting pendente alinhando com o gateway
 ```
 
 ## Testes
@@ -135,7 +138,7 @@ POST /payments/{key}/recover
 .\mvnw.cmd test
 ```
 
-Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente e restart com Postgres. Relatório JaCoCo: `target/site/jacoco/index.html`. Docker precisa estar em execução.
+Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente, restart com Postgres e retry da mesma chave depois de timeout. Relatório JaCoCo: `target/site/jacoco/index.html`. Docker precisa estar em execução.
 
 Teste manual no Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
@@ -148,12 +151,12 @@ Teste manual no Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 | 3 | Circuit breaker, timeout e fallback | [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) |
 | 4 | Máquina de estados, API + fila e recuperação | [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) |
 | 5 | Persistência do pagamento, journal e ledger | [`passo-05-persistencia.md`](docs/passo-05-persistencia.md) |
+| 6 | Falha retentável versus recusa terminal | [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) |
 
 Ponto de corte e próximos passos: [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Fora de escopo (ainda consciente)
 
-- Falha retentável versus recusa terminal
 - Testes de concorrência e de recuperação de posting
 - Fila real (RabbitMQ/Kafka)
 - Gateway em outro processo

@@ -56,16 +56,56 @@ class PaymentAuthorizationTest extends PostgresTestSupport {
 	}
 
 	@Test
-	void timeoutMarksTransactionFailedWithoutDuplicatingAuthorization() {
+	void timeoutLeavesTransactionPendingWithoutDuplicatingAuthorization() {
 		ResponseEntity<AuthorizationResponse> response = post("pay-timeout", "tok_slow");
 
 		assertThat(response.getStatusCode()).isEqualTo(HttpStatus.GATEWAY_TIMEOUT);
 		assertThat(response.getBody()).isNotNull();
-		assertThat(response.getBody().status()).isEqualTo(PaymentStatus.FAILED);
+		assertThat(response.getBody().status()).isEqualTo(PaymentStatus.PENDING);
 		assertThat(response.getBody().failureReason()).isEqualTo(FailureReason.GATEWAY_TIMEOUT);
 
 		await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
 				assertThat(gatewayLedger.authorizationCount("pay-timeout")).isEqualTo(1));
+	}
+
+	@Test
+	void retryAfterTimeoutAuthorizesOnceWhenGatewayAlreadyApproved() {
+		ResponseEntity<AuthorizationResponse> timeout = post("pay-timeout-retry", "tok_slow");
+		assertThat(timeout.getStatusCode()).isEqualTo(HttpStatus.GATEWAY_TIMEOUT);
+		assertThat(timeout.getBody()).isNotNull();
+		assertThat(timeout.getBody().status()).isEqualTo(PaymentStatus.PENDING);
+
+		await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+				assertThat(gatewayLedger.authorizationCount("pay-timeout-retry")).isEqualTo(1));
+
+		ResponseEntity<AuthorizationResponse> retry = post("pay-timeout-retry", "tok_slow");
+		assertThat(retry.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		assertThat(retry.getBody()).isNotNull();
+		assertThat(retry.getBody().status()).isEqualTo(PaymentStatus.AUTHORIZED);
+		assertThat(retry.getBody().authorizationCode()).startsWith("AUTH-");
+		assertThat(gatewayLedger.authorizationCount("pay-timeout-retry")).isEqualTo(1);
+	}
+
+	@Test
+	void recoverThenReplayDoesNotReturnStaleTimeoutFailure() {
+		ResponseEntity<AuthorizationResponse> timeout = post("pay-recover-replay", "tok_slow");
+		assertThat(timeout.getStatusCode()).isEqualTo(HttpStatus.GATEWAY_TIMEOUT);
+
+		await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+				assertThat(gatewayLedger.authorizationCount("pay-recover-replay")).isEqualTo(1));
+
+		restClient.post()
+				.uri("/payments/pay-recover-replay/recover")
+				.retrieve()
+				.toBodilessEntity();
+
+		ResponseEntity<AuthorizationResponse> replay = post("pay-recover-replay", "tok_slow");
+		assertThat(replay.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(replay.getBody()).isNotNull();
+		assertThat(replay.getBody().status()).isEqualTo(PaymentStatus.AUTHORIZED);
+		assertThat(replay.getBody().authorizationCode()).startsWith("AUTH-");
+		assertThat(replay.getBody().failureReason()).isNull();
+		assertThat(gatewayLedger.authorizationCount("pay-recover-replay")).isEqualTo(1);
 	}
 
 	@Test

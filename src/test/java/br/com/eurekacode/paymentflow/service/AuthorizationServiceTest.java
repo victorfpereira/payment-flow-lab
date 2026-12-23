@@ -71,14 +71,29 @@ class AuthorizationServiceTest {
 	}
 
 	@Test
-	void timeoutMarksFailed() {
+	void timeoutLeavesPending() {
 		when(gatewayClient.authorize(eq("key-3"), any()))
 				.thenThrow(new GatewayTimeoutException("timed out", null));
 
 		AuthorizationResult result = authorizationService.authorize("key-3", request("tok_slow"));
 
-		assertThat(result.body().status()).isEqualTo(PaymentStatus.FAILED);
+		assertThat(result.body().status()).isEqualTo(PaymentStatus.PENDING);
 		assertThat(result.body().failureReason()).isEqualTo(FailureReason.GATEWAY_TIMEOUT);
+	}
+
+	@Test
+	void retryAfterTimeoutCallsGatewayAgain() {
+		when(gatewayClient.authorize(eq("key-6"), any()))
+				.thenThrow(new GatewayTimeoutException("timed out", null))
+				.thenReturn(new GatewayAuthorizationResponse("AUTH-6", true, null));
+
+		AuthorizationResult timeout = authorizationService.authorize("key-6", request("tok_slow"));
+		AuthorizationResult retry = authorizationService.authorize("key-6", request("tok_slow"));
+
+		assertThat(timeout.body().status()).isEqualTo(PaymentStatus.PENDING);
+		assertThat(retry.body().status()).isEqualTo(PaymentStatus.AUTHORIZED);
+		assertThat(retry.body().authorizationCode()).isEqualTo("AUTH-6");
+		verify(gatewayClient, times(2)).authorize(eq("key-6"), any());
 	}
 
 	@Test

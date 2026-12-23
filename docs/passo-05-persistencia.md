@@ -76,7 +76,7 @@ Testes: `.\mvnw.cmd test` (precisa de Docker para o Testcontainers).
 
 ## O que ficou para depois
 
-- Falha retentável versus recusa terminal
+- Falha retentável versus recusa terminal: [`passo-06-falha-retentavel.md`](passo-06-falha-retentavel.md)
 - Testes de concorrência e de recuperação de posting
 - Fila real (RabbitMQ/Kafka)
 - Gateway em outro processo

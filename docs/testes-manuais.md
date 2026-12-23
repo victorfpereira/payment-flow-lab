@@ -108,21 +108,45 @@ Troque só o `cardToken` no body da autorização.
 | Token | Efeito |
 | --- | --- |
 | `tok_visa` | aprova |
-| `tok_fail` | recusa (`422`, `FAILED` / `GATEWAY_DECLINED`) |
-| `tok_slow` | autorização lenta; o cliente estoura o timeout (`504`, `FAILED` / `GATEWAY_TIMEOUT`) |
+| `tok_fail` | recusa (`422`, `FAILED` / `GATEWAY_DECLINED`) — resultado terminal |
+| `tok_slow` | autorização lenta; o cliente estoura o timeout (`504`, `PENDING` / `GATEWAY_TIMEOUT`) — a mesma chave pode tentar de novo |
 | `tok_slow_capture` | captura lenta; local fica `CAPTURE_PENDING` |
 | `tok_slow_refund` | estorno lento; local fica `REFUND_PENDING` |
-| `tok_down` | gateway indisponível (`502`, `FAILED` / `GATEWAY_ERROR`) |
+| `tok_down` | gateway indisponível (`502`, `PENDING` / `GATEWAY_ERROR`) — a mesma chave pode tentar de novo |
 
-Três autorizações com `tok_down` e chaves diferentes abrem o circuit breaker. O POST seguinte falha rápido com `503` e `GATEWAY_CIRCUIT_OPEN`.
+Três autorizações com `tok_down` e chaves diferentes abrem o circuit breaker. O POST seguinte falha rápido com `503`, `PENDING` e `GATEWAY_CIRCUIT_OPEN`. Essa chave também pode tentar de novo quando o circuito fechar.
 
 Para ver captura incerta: autorize com `tok_slow_capture` e chave nova, capture, depois `POST /payments/{chave}/reconcile`.
+
+## Timeout: a mesma chave pode tentar de novo
+
+1. `POST /payments/authorizations` com `Idempotency-Key: pay-slow-1` e `cardToken: tok_slow`.
+2. Esperado: `504`, `status` = `PENDING`, `failureReason` = `GATEWAY_TIMEOUT`.
+3. `GET /payments/pay-slow-1` — esperado: `200`, ainda `PENDING`.
+4. Espere cerca de 2 segundos (o gateway termina a autorização lenta).
+5. Repita o mesmo POST com `pay-slow-1` e `tok_slow`.
+6. Esperado: `201`, `AUTHORIZED`, `authorizationCode` `AUTH-…`. Não há segunda autorização.
+
+Atalho pelo recover, com outra chave `pay-slow-2`:
+
+1. Autorize `pay-slow-2` com `tok_slow` — `504` / `PENDING`.
+2. Espere cerca de 2 segundos.
+3. `POST /payments/pay-slow-2/recover` — esperado: `AUTHORIZED`.
+4. `POST /payments/authorizations` de novo com `pay-slow-2` — esperado: `200` e o mesmo `AUTH-…`, não o timeout antigo.
+
+## Recusa: o replay continua recusado
+
+1. `POST /payments/authorizations` com `Idempotency-Key: pay-fail-1` e `cardToken: tok_fail`.
+2. Esperado: `422`, `FAILED`, `GATEWAY_DECLINED`.
+3. Repita o mesmo POST com `pay-fail-1`.
+4. Esperado: `200` e o mesmo body de recusa. O cartão não é tentado de novo.
 
 ## O que esperar
 
 - Replay da mesma `Idempotency-Key` **não** autoriza de novo: a segunda autorização de `pay-1` devolve `200` e o mesmo `AUTH-…`.
 - A fila com a mesma chave devolve a **mesma** autorização: `POST /payments/queue/authorizations` com `pay-1` não cria outro `authorizationCode`.
-- Timeout **não** vira sucesso. `tok_slow` responde `504`; `recover` só alinha o local se o gateway já tiver autorizado.
+- Timeout **não** vira sucesso e **não** congela a chave: `tok_slow` responde `504` com `PENDING`. Reenviar a mesma chave, depois que o gateway concluiu, autoriza uma vez. `recover` alinha o local; o POST seguinte devolve `AUTHORIZED`, não o timeout antigo.
+- Recusa **é** terminal: `tok_fail` grava `FAILED`; o replay devolve a recusa.
 - Captura e estorno também são idempotentes pela chave da operação.
 
 ## Testes automatizados

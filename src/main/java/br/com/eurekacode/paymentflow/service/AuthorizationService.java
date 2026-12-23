@@ -71,7 +71,6 @@ public class AuthorizationService {
 
 	public Optional<PaymentResponse> findByIdempotencyKey(String idempotencyKey) {
 		return store.findByIdempotencyKey(idempotencyKey)
-				.filter(PaymentTransaction::isCompleted)
 				.map(PaymentResponse::from);
 	}
 
@@ -102,13 +101,13 @@ public class AuthorizationService {
 			stateMachine.fail(transaction, FailureReason.GATEWAY_DECLINED);
 		}
 		catch (GatewayTimeoutException ex) {
-			stateMachine.fail(transaction, FailureReason.GATEWAY_TIMEOUT);
+			stateMachine.markAuthorizationUnknown(transaction, FailureReason.GATEWAY_TIMEOUT);
 		}
 		catch (GatewayCommunicationException ex) {
-			stateMachine.fail(transaction, FailureReason.GATEWAY_ERROR);
+			stateMachine.markAuthorizationUnknown(transaction, FailureReason.GATEWAY_ERROR);
 		}
 		catch (GatewayCircuitOpenException ex) {
-			stateMachine.fail(transaction, FailureReason.GATEWAY_CIRCUIT_OPEN);
+			stateMachine.markAuthorizationUnknown(transaction, FailureReason.GATEWAY_CIRCUIT_OPEN);
 		}
 		store.save(transaction);
 		log.info(

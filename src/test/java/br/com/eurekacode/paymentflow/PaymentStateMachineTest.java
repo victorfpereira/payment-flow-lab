@@ -152,7 +152,7 @@ class PaymentStateMachineTest extends PostgresTestSupport {
 				"tok_slow");
 		assertThat(timeout.getStatusCode()).isEqualTo(HttpStatus.GATEWAY_TIMEOUT);
 		assertThat(timeout.getBody()).isNotNull();
-		assertThat(timeout.getBody().status()).isEqualTo(PaymentStatus.FAILED);
+		assertThat(timeout.getBody().status()).isEqualTo(PaymentStatus.PENDING);
 		assertThat(timeout.getBody().failureReason()).isEqualTo(FailureReason.GATEWAY_TIMEOUT);
 
 		await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->

@@ -17,6 +17,11 @@ public class PaymentStateMachine {
 		transaction.fail(reason);
 	}
 
+	public void markAuthorizationUnknown(PaymentTransaction transaction, String reason) {
+		require(transaction, PaymentStatus.PENDING);
+		transaction.markAuthorizationUnknown(reason);
+	}
+
 	public void beginCapture(PaymentTransaction transaction, String captureKey) {
 		if (!transaction.canCapture()) {
 			throw invalid(transaction, "Capture requires AUTHORIZED or CAPTURE_PENDING");

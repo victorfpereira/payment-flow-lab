@@ -65,7 +65,7 @@ class PaymentResilienceTest extends PostgresTestSupport {
 		assertThat(circuitBreaker.state()).isEqualTo(CircuitState.OPEN);
 		assertThat(blocked.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
 		assertThat(blocked.getBody()).isNotNull();
-		assertThat(blocked.getBody().status()).isEqualTo(PaymentStatus.FAILED);
+		assertThat(blocked.getBody().status()).isEqualTo(PaymentStatus.PENDING);
 		assertThat(blocked.getBody().failureReason()).isEqualTo(FailureReason.GATEWAY_CIRCUIT_OPEN);
 		assertThat(blocked.getBody().authorizationCode()).isNull();
 		assertThat(gatewayLedger.authorizationCount("pay-open")).isZero();
@@ -128,7 +128,7 @@ class PaymentResilienceTest extends PostgresTestSupport {
 			ResponseEntity<AuthorizationResponse> failed = postAuthorization("pay-down-" + i, "tok_down");
 			assertThat(failed.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
 			assertThat(failed.getBody()).isNotNull();
-			assertThat(failed.getBody().status()).isEqualTo(PaymentStatus.FAILED);
+			assertThat(failed.getBody().status()).isEqualTo(PaymentStatus.PENDING);
 			assertThat(failed.getBody().failureReason()).isEqualTo(FailureReason.GATEWAY_ERROR);
 		}
 		assertThat(circuitBreaker.state()).isEqualTo(CircuitState.OPEN);

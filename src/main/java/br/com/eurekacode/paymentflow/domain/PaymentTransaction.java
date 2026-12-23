@@ -90,6 +90,12 @@ public class PaymentTransaction {
 		this.failureReason = reason;
 	}
 
+	public void markAuthorizationUnknown(String reason) {
+		this.status = PaymentStatus.PENDING;
+		this.authorizationCode = null;
+		this.failureReason = reason;
+	}
+
 	public void beginCapture(String captureIdempotencyKey) {
 		this.captureIdempotencyKey = captureIdempotencyKey;
 		this.status = PaymentStatus.CAPTURE_PENDING;
