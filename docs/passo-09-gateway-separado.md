@@ -47,7 +47,7 @@ docker compose up -d
 Terminal 1 — gateway simulado:
 
 ```bash
-.\mvnw.cmd spring-boot:run -Dspring-boot.run.main-class=br.com.eurekacode.paymentgateway.SimulatedGatewayApplication
+.\mvnw.cmd -DskipTests process-classes org.codehaus.mojo:exec-maven-plugin:3.5.1:java -Dexec.mainClass=br.com.eurekacode.paymentgateway.SimulatedGatewayApplication
 ```
 
 Terminal 2 — aplicação de pagamento:
