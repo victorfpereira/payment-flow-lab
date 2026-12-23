@@ -13,7 +13,7 @@ import br.com.eurekacode.paymentflow.domain.PaymentStatus;
 import br.com.eurekacode.paymentflow.gateway.CircuitState;
 import br.com.eurekacode.paymentflow.gateway.GatewayCircuitBreaker;
 import br.com.eurekacode.paymentflow.gateway.SimulatedGatewayLedger;
-import br.com.eurekacode.paymentflow.service.AuthorizationService;
+import br.com.eurekacode.paymentflow.service.PaymentLabReset;
 import java.math.BigDecimal;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,7 +36,7 @@ class PaymentResilienceTest {
 	private SimulatedGatewayLedger gatewayLedger;
 
 	@Autowired
-	private AuthorizationService authorizationService;
+	private PaymentLabReset paymentLabReset;
 
 	@Autowired
 	private GatewayCircuitBreaker circuitBreaker;
@@ -48,8 +48,7 @@ class PaymentResilienceTest {
 
 	@BeforeEach
 	void resetState() {
-		authorizationService.reset();
-		gatewayLedger.clear();
+		paymentLabReset.reset();
 		restClient = RestClient.builder()
 				.baseUrl("http://127.0.0.1:" + port)
 				.build();
@@ -72,8 +71,7 @@ class PaymentResilienceTest {
 		assertThat(gatewayLedger.authorizationCount("pay-open")).isZero();
 		assertThat(elapsed).isLessThan(Duration.ofMillis(200));
 
-		authorizationService.reset();
-		gatewayLedger.clear();
+		paymentLabReset.reset();
 		assertThat(postAuthorization("pay-cap-open", "tok_visa").getStatusCode()).isEqualTo(HttpStatus.CREATED);
 		openCircuit();
 

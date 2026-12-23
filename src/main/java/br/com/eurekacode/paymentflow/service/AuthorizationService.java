@@ -5,6 +5,7 @@ import br.com.eurekacode.paymentflow.api.AuthorizationResponse;
 import br.com.eurekacode.paymentflow.api.IdempotencyConflictException;
 import br.com.eurekacode.paymentflow.api.PaymentResponse;
 import br.com.eurekacode.paymentflow.domain.FailureReason;
+import br.com.eurekacode.paymentflow.domain.PaymentStateMachine;
 import br.com.eurekacode.paymentflow.domain.PaymentTransaction;
 import br.com.eurekacode.paymentflow.domain.PaymentTransactionStore;
 import br.com.eurekacode.paymentflow.gateway.GatewayAuthorizationRequest;
@@ -29,16 +30,19 @@ public class AuthorizationService {
 	private final PaymentGatewayClient gatewayClient;
 	private final PaymentLockRegistry locks;
 	private final GatewayCircuitBreaker circuitBreaker;
+	private final PaymentStateMachine stateMachine;
 
 	public AuthorizationService(
 			PaymentTransactionStore store,
 			PaymentGatewayClient gatewayClient,
 			PaymentLockRegistry locks,
-			GatewayCircuitBreaker circuitBreaker) {
+			GatewayCircuitBreaker circuitBreaker,
+			PaymentStateMachine stateMachine) {
 		this.store = store;
 		this.gatewayClient = gatewayClient;
 		this.locks = locks;
 		this.circuitBreaker = circuitBreaker;
+		this.stateMachine = stateMachine;
 	}
 
 	public AuthorizationResult authorize(String idempotencyKey, AuthorizationRequest request) {
@@ -88,23 +92,23 @@ public class AuthorizationService {
 							transaction.getMerchantId(),
 							transaction.getCardToken()));
 			if (!gatewayResponse.approved()) {
-				transaction.fail(FailureReason.GATEWAY_DECLINED);
+				stateMachine.fail(transaction, FailureReason.GATEWAY_DECLINED);
 			}
 			else {
-				transaction.authorize(gatewayResponse.authorizationCode());
+				stateMachine.authorize(transaction, gatewayResponse.authorizationCode());
 			}
 		}
 		catch (GatewayDeclinedException ex) {
-			transaction.fail(FailureReason.GATEWAY_DECLINED);
+			stateMachine.fail(transaction, FailureReason.GATEWAY_DECLINED);
 		}
 		catch (GatewayTimeoutException ex) {
-			transaction.fail(FailureReason.GATEWAY_TIMEOUT);
+			stateMachine.fail(transaction, FailureReason.GATEWAY_TIMEOUT);
 		}
 		catch (GatewayCommunicationException ex) {
-			transaction.fail(FailureReason.GATEWAY_ERROR);
+			stateMachine.fail(transaction, FailureReason.GATEWAY_ERROR);
 		}
 		catch (GatewayCircuitOpenException ex) {
-			transaction.fail(FailureReason.GATEWAY_CIRCUIT_OPEN);
+			stateMachine.fail(transaction, FailureReason.GATEWAY_CIRCUIT_OPEN);
 		}
 		store.save(transaction);
 		log.info(

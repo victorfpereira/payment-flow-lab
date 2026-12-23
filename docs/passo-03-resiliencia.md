@@ -93,4 +93,4 @@ Config: `payment.circuit.failure-threshold` (padrão 3) e `payment.circuit.wait-
 
 ## O que ficou para o próximo passo
 
-- Máquina de estados da transação com API e fila.
+- Máquina de estados da transação com API e fila: [`passo-04-maquina-de-estados.md`](passo-04-maquina-de-estados.md).

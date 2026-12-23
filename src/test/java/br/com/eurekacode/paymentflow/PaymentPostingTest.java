@@ -10,7 +10,7 @@ import br.com.eurekacode.paymentflow.api.PaymentResponse;
 import br.com.eurekacode.paymentflow.domain.FailureReason;
 import br.com.eurekacode.paymentflow.domain.PaymentStatus;
 import br.com.eurekacode.paymentflow.gateway.SimulatedGatewayLedger;
-import br.com.eurekacode.paymentflow.service.AuthorizationService;
+import br.com.eurekacode.paymentflow.service.PaymentLabReset;
 import java.math.BigDecimal;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,14 +33,13 @@ class PaymentPostingTest {
 	private SimulatedGatewayLedger gatewayLedger;
 
 	@Autowired
-	private AuthorizationService authorizationService;
+	private PaymentLabReset paymentLabReset;
 
 	private RestClient restClient;
 
 	@BeforeEach
 	void resetState() {
-		authorizationService.reset();
-		gatewayLedger.clear();
+		paymentLabReset.reset();
 		restClient = RestClient.builder()
 				.baseUrl("http://127.0.0.1:" + port)
 				.build();

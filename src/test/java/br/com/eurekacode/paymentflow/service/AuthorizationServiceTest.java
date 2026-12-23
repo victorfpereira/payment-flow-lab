@@ -13,6 +13,7 @@ import br.com.eurekacode.paymentflow.api.IdempotencyConflictException;
 import br.com.eurekacode.paymentflow.config.CircuitBreakerProperties;
 import br.com.eurekacode.paymentflow.domain.FailureReason;
 import br.com.eurekacode.paymentflow.domain.InMemoryPaymentTransactionStore;
+import br.com.eurekacode.paymentflow.domain.PaymentStateMachine;
 import br.com.eurekacode.paymentflow.domain.PaymentStatus;
 import br.com.eurekacode.paymentflow.gateway.GatewayAuthorizationResponse;
 import br.com.eurekacode.paymentflow.gateway.GatewayCircuitBreaker;
@@ -41,7 +42,8 @@ class AuthorizationServiceTest {
 				new InMemoryPaymentTransactionStore(),
 				gatewayClient,
 				new PaymentLockRegistry(),
-				new GatewayCircuitBreaker(new CircuitBreakerProperties(3, Duration.ofSeconds(5))));
+				new GatewayCircuitBreaker(new CircuitBreakerProperties(3, Duration.ofSeconds(5))),
+				new PaymentStateMachine());
 	}
 
 	@Test

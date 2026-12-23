@@ -2,6 +2,7 @@ package br.com.eurekacode.paymentflow.api;
 
 import br.com.eurekacode.paymentflow.service.AuthorizationResult;
 import br.com.eurekacode.paymentflow.service.AuthorizationService;
+import br.com.eurekacode.paymentflow.service.PaymentCommandProcessor;
 import br.com.eurekacode.paymentflow.service.PaymentPostingService;
 import br.com.eurekacode.paymentflow.service.PostingResult;
 import jakarta.validation.Valid;
@@ -24,12 +25,15 @@ public class AuthorizationController {
 
 	private final AuthorizationService authorizationService;
 	private final PaymentPostingService paymentPostingService;
+	private final PaymentCommandProcessor commandProcessor;
 
 	public AuthorizationController(
 			AuthorizationService authorizationService,
-			PaymentPostingService paymentPostingService) {
+			PaymentPostingService paymentPostingService,
+			PaymentCommandProcessor commandProcessor) {
 		this.authorizationService = authorizationService;
 		this.paymentPostingService = paymentPostingService;
+		this.commandProcessor = commandProcessor;
 	}
 
 	@GetMapping("/{idempotencyKey}")
@@ -44,7 +48,7 @@ public class AuthorizationController {
 	public ResponseEntity<PaymentResponse> capture(
 			@PathVariable String idempotencyKey,
 			@RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String captureKey) {
-		PostingResult result = paymentPostingService.capture(idempotencyKey, requireIdempotencyKey(captureKey));
+		PostingResult result = commandProcessor.captureFromApi(idempotencyKey, requireIdempotencyKey(captureKey));
 		return ResponseEntity.status(result.httpStatus())
 				.header(IDEMPOTENCY_HEADER, captureKey.trim())
 				.body(result.body());
@@ -54,7 +58,7 @@ public class AuthorizationController {
 	public ResponseEntity<PaymentResponse> refund(
 			@PathVariable String idempotencyKey,
 			@RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String refundKey) {
-		PostingResult result = paymentPostingService.refund(idempotencyKey, requireIdempotencyKey(refundKey));
+		PostingResult result = commandProcessor.refundFromApi(idempotencyKey, requireIdempotencyKey(refundKey));
 		return ResponseEntity.status(result.httpStatus())
 				.header(IDEMPOTENCY_HEADER, refundKey.trim())
 				.body(result.body());
@@ -65,12 +69,17 @@ public class AuthorizationController {
 		return paymentPostingService.reconcile(idempotencyKey);
 	}
 
+	@PostMapping("/{idempotencyKey}/recover")
+	public PaymentResponse recover(@PathVariable String idempotencyKey) {
+		return commandProcessor.recoverFromApi(idempotencyKey);
+	}
+
 	@PostMapping("/authorizations")
 	public ResponseEntity<AuthorizationResponse> authorize(
 			@RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String idempotencyKey,
 			@Valid @RequestBody AuthorizationRequest request) {
 		String key = requireIdempotencyKey(idempotencyKey);
-		AuthorizationResult result = authorizationService.authorize(key, request);
+		AuthorizationResult result = commandProcessor.authorizeFromApi(key, request);
 		return ResponseEntity.status(result.httpStatus())
 				.header(IDEMPOTENCY_HEADER, key)
 				.body(result.body());

@@ -91,4 +91,4 @@ curl -s http://localhost:8080/payments/pay-1
 
 - Captura, estorno e reconciliação: [`passo-02-consistencia.md`](passo-02-consistencia.md).
 - Circuit breaker: [`passo-03-resiliencia.md`](passo-03-resiliencia.md).
-- Máquina de estados da transação com API e fila.
+- Máquina de estados da transação com API e fila: [`passo-04-maquina-de-estados.md`](passo-04-maquina-de-estados.md).

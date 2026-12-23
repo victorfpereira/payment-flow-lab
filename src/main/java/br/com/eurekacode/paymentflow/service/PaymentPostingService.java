@@ -4,6 +4,7 @@ import br.com.eurekacode.paymentflow.api.InvalidPaymentStateException;
 import br.com.eurekacode.paymentflow.api.PaymentResponse;
 import br.com.eurekacode.paymentflow.domain.FailureReason;
 import br.com.eurekacode.paymentflow.domain.PaymentStatus;
+import br.com.eurekacode.paymentflow.domain.PaymentStateMachine;
 import br.com.eurekacode.paymentflow.domain.PaymentTransaction;
 import br.com.eurekacode.paymentflow.domain.PaymentTransactionStore;
 import br.com.eurekacode.paymentflow.gateway.GatewayCaptureRequest;
@@ -29,14 +30,17 @@ public class PaymentPostingService {
 	private final PaymentTransactionStore store;
 	private final PaymentGatewayClient gatewayClient;
 	private final PaymentLockRegistry locks;
+	private final PaymentStateMachine stateMachine;
 
 	public PaymentPostingService(
 			PaymentTransactionStore store,
 			PaymentGatewayClient gatewayClient,
-			PaymentLockRegistry locks) {
+			PaymentLockRegistry locks,
+			PaymentStateMachine stateMachine) {
 		this.store = store;
 		this.gatewayClient = gatewayClient;
 		this.locks = locks;
+		this.stateMachine = stateMachine;
 	}
 
 	public PostingResult capture(String paymentKey, String captureKey) {
@@ -53,7 +57,7 @@ public class PaymentPostingService {
 						"Capture requires AUTHORIZED or CAPTURE_PENDING, current=" + transaction.getStatus());
 			}
 
-			transaction.beginCapture(captureKey);
+			stateMachine.beginCapture(transaction, captureKey);
 			store.save(transaction);
 			try {
 				GatewayCaptureResponse gatewayResponse = gatewayClient.capture(
@@ -63,16 +67,16 @@ public class PaymentPostingService {
 								transaction.getId(),
 								transaction.getAuthorizationCode(),
 								transaction.getAmount()));
-				transaction.markCaptured(gatewayResponse.captureId());
+				stateMachine.markCaptured(transaction, gatewayResponse.captureId());
 			}
 			catch (GatewayTimeoutException ex) {
-				transaction.markCaptureUnknown(FailureReason.CAPTURE_TIMEOUT);
+				stateMachine.markCaptureUnknown(transaction, FailureReason.CAPTURE_TIMEOUT);
 			}
 			catch (GatewayCommunicationException ex) {
-				transaction.markCaptureUnknown(FailureReason.GATEWAY_ERROR);
+				stateMachine.markCaptureUnknown(transaction, FailureReason.GATEWAY_ERROR);
 			}
 			catch (GatewayCircuitOpenException ex) {
-				transaction.abortCapture(FailureReason.GATEWAY_CIRCUIT_OPEN);
+				stateMachine.abortCapture(transaction, FailureReason.GATEWAY_CIRCUIT_OPEN);
 			}
 			store.save(transaction);
 			log.info(
@@ -97,7 +101,7 @@ public class PaymentPostingService {
 						"Refund requires CAPTURED or REFUND_PENDING, current=" + transaction.getStatus());
 			}
 
-			transaction.beginRefund(refundKey);
+			stateMachine.beginRefund(transaction, refundKey);
 			store.save(transaction);
 			try {
 				GatewayRefundResponse gatewayResponse = gatewayClient.refund(
@@ -107,16 +111,16 @@ public class PaymentPostingService {
 								transaction.getId(),
 								transaction.getCaptureId(),
 								transaction.getAmount()));
-				transaction.markRefunded(gatewayResponse.refundId());
+				stateMachine.markRefunded(transaction, gatewayResponse.refundId());
 			}
 			catch (GatewayTimeoutException ex) {
-				transaction.markRefundUnknown(FailureReason.REFUND_TIMEOUT);
+				stateMachine.markRefundUnknown(transaction, FailureReason.REFUND_TIMEOUT);
 			}
 			catch (GatewayCommunicationException ex) {
-				transaction.markRefundUnknown(FailureReason.GATEWAY_ERROR);
+				stateMachine.markRefundUnknown(transaction, FailureReason.GATEWAY_ERROR);
 			}
 			catch (GatewayCircuitOpenException ex) {
-				transaction.abortRefund(FailureReason.GATEWAY_CIRCUIT_OPEN);
+				stateMachine.abortRefund(transaction, FailureReason.GATEWAY_CIRCUIT_OPEN);
 			}
 			store.save(transaction);
 			log.info(
@@ -145,20 +149,10 @@ public class PaymentPostingService {
 	}
 
 	private void align(PaymentTransaction transaction, GatewayPaymentView gatewayView) {
-		if (gatewayView.refunded()) {
-			transaction.markRefunded(gatewayView.refundId());
-			return;
-		}
-		if (gatewayView.captured()) {
-			transaction.markCaptured(gatewayView.captureId());
-			return;
-		}
-		if (gatewayView.authorized()) {
-			transaction.alignAuthorized(gatewayView.authorizationCode());
-		}
+		stateMachine.recover(transaction, gatewayView);
 	}
 
-	private PaymentTransaction requirePayment(String paymentKey) {
+	PaymentTransaction requirePayment(String paymentKey) {
 		return store.findByIdempotencyKey(paymentKey)
 				.filter(PaymentTransaction::isCompleted)
 				.orElseThrow(() -> new ResponseStatusException(
