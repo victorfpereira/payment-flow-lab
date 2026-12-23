@@ -4,7 +4,7 @@
 
 Laboratório incremental de **fluxo de pagamento** em Java 21 e Spring Boot — irmão didático dos labs [`kafka-lab`](https://github.com/victorfpereira/kafka-lab) e [`rabbitmq-lab`](https://github.com/victorfpereira/rabbitmq-lab).
 
-Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) · [`docs/passo-07-concorrencia.md`](docs/passo-07-concorrencia.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md) · [`docs/testes-manuais.md`](docs/testes-manuais.md).
+Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) · [`docs/passo-07-concorrencia.md`](docs/passo-07-concorrencia.md) · [`docs/passo-08-fila-real.md`](docs/passo-08-fila-real.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md) · [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
 ## O que este lab demonstra
 
@@ -26,6 +26,7 @@ Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/
 | Falha retentável | a mesma chave pode tentar de novo depois de timeout, erro transitório ou circuito aberto |
 | Concorrência | API e fila juntas, ou captura/estorno simultâneos, não postam duas vezes |
 | Recuperação de posting | `recover`/`reconcile` fecham captura e estorno incertos sem segundo posting |
+| Fila real | RabbitMQ `payment.commands`; o listener usa o mesmo processador da API |
 
 O gateway simulado também é idempotente: a mesma autorização não gera uma segunda captura, mesmo se o cliente repetir a chamada depois de um timeout.
 
@@ -49,7 +50,9 @@ O gateway simulado também é idempotente: a mesma autorização não gera uma s
 
 **Por que o lock é pela chave do pagamento.** API e fila, captura e recover, podem chegar juntos. Sem uma trava por pagamento, duas leituras viam o mesmo estado e tentavam o posting de novo. O gateway idempotente segura o ledger; o lock segura o registro local.
 
-Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md), [`passo-05-persistencia.md`](docs/passo-05-persistencia.md), [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md), [`passo-07-concorrencia.md`](docs/passo-07-concorrencia.md). O teto do lab está em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
+**Por que a fila agora é RabbitMQ.** A fila em memória processava na thread do POST. Com o broker, o comando é publicado, um listener consome e o mesmo processador aplica journal e máquina. API e fila da mesma chave continuam autorizando, capturando ou estornando uma vez.
+
+Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md), [`passo-05-persistencia.md`](docs/passo-05-persistencia.md), [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md), [`passo-07-concorrencia.md`](docs/passo-07-concorrencia.md), [`passo-08-fila-real.md`](docs/passo-08-fila-real.md). O teto do lab está em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Stack
 
@@ -59,9 +62,9 @@ Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-
 | REST + Validation | API de autorização, captura, estorno e reconcile |
 | RestClient + timeout JDK | chamada ao gateway simulado |
 | Circuit breaker in-process | CLOSED / OPEN / HALF_OPEN na chamada ao gateway |
-| Fila em memória | mesmo comando da API, segundo canal |
+| RabbitMQ | fila `payment.commands`, mesmo processador da API |
 | Postgres 16 + Flyway | pagamento, journal de comandos e ledger do gateway |
-| Docker Compose | Postgres local na porta 5433 |
+| Docker Compose | Postgres em `5433`; RabbitMQ em `5673` / management `15673` |
 | JUnit 5 + Mockito · JaCoCo · Testcontainers | testes unitários e de integração |
 | GitHub Actions | CI JDK 21 + `./mvnw -B test` |
 
@@ -77,7 +80,7 @@ docker compose up -d
 
 No Linux/macOS: `docker compose up -d`, `./mvnw test` e `./mvnw spring-boot:run`.
 
-Os testes sobem um Postgres próprio com Testcontainers. O Compose é para a aplicação local.
+Os testes sobem Postgres e RabbitMQ próprios com Testcontainers. O Compose é para a aplicação local.
 
 Roteiro Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
@@ -130,7 +133,7 @@ POST /payments/{key}/reconcile
   → lê o gateway e alinha o local
 
 POST /payments/queue/authorizations + Idempotency-Key
-  → mesmo processador da API; duplicata não autoriza de novo
+  → publica em payment.commands; o listener usa o mesmo processador; duplicata não autoriza de novo
 
 POST /payments/{key}/recover
   → recupera PENDING ou posting pendente alinhando com o gateway
@@ -142,7 +145,7 @@ POST /payments/{key}/recover
 .\mvnw.cmd test
 ```
 
-Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente, restart com Postgres, retry da mesma chave depois de timeout, concorrência e recuperação de posting. Relatório JaCoCo: `target/site/jacoco/index.html`. Docker precisa estar em execução.
+Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente, restart com Postgres, retry da mesma chave depois de timeout, concorrência, recuperação de posting e duplicata pelo RabbitMQ. Relatório JaCoCo: `target/site/jacoco/index.html`. Docker precisa estar em execução.
 
 Teste manual no Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
@@ -157,11 +160,11 @@ Teste manual no Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 | 5 | Persistência do pagamento, journal e ledger | [`passo-05-persistencia.md`](docs/passo-05-persistencia.md) |
 | 6 | Falha retentável versus recusa terminal | [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) |
 | 7 | Concorrência e recuperação de posting | [`passo-07-concorrencia.md`](docs/passo-07-concorrencia.md) |
+| 8 | Fila real com broker local | [`passo-08-fila-real.md`](docs/passo-08-fila-real.md) |
 
 Ponto de corte e próximos passos: [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Fora de escopo (ainda consciente)
 
-- Fila real (RabbitMQ/Kafka)
 - Gateway em outro processo
 - Adquirente real, PCI, autenticação, antifraude, múltiplas moedas, alta disponibilidade

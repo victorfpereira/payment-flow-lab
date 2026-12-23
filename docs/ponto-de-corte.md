@@ -2,13 +2,13 @@
 
 Os passos 1 a 4 fecharam o recorte didático em um processo. Este documento registra o que o lab já pode afirmar, o que ainda enfraquece essa afirmação, até onde o lab vai avançar e qual é o próximo passo.
 
-Guias dos passos: [`passo-01-autorizacao.md`](passo-01-autorizacao.md) · [`passo-02-consistencia.md`](passo-02-consistencia.md) · [`passo-03-resiliencia.md`](passo-03-resiliencia.md) · [`passo-04-maquina-de-estados.md`](passo-04-maquina-de-estados.md) · [`passo-05-persistencia.md`](passo-05-persistencia.md) · [`passo-06-falha-retentavel.md`](passo-06-falha-retentavel.md) · [`passo-07-concorrencia.md`](passo-07-concorrencia.md).
+Guias dos passos: [`passo-01-autorizacao.md`](passo-01-autorizacao.md) · [`passo-02-consistencia.md`](passo-02-consistencia.md) · [`passo-03-resiliencia.md`](passo-03-resiliencia.md) · [`passo-04-maquina-de-estados.md`](passo-04-maquina-de-estados.md) · [`passo-05-persistencia.md`](passo-05-persistencia.md) · [`passo-06-falha-retentavel.md`](passo-06-falha-retentavel.md) · [`passo-07-concorrencia.md`](passo-07-concorrencia.md) · [`passo-08-fila-real.md`](passo-08-fila-real.md).
 
 ## 1. O que o lab já resolve
 
 O lab é **didático e de processo único**. Ele não autoriza a mesma chave duas vezes, não trata timeout como sucesso, reconcilia captura e estorno incertos, abre o circuito sem confirmar o que o gateway não confirmou e ignora a segunda chegada da mesma operação, inclusive quando API e fila chegam juntas. Ainda **não** sustenta a afirmação de integração distribuída de pagamentos em produção.
 
-Essa frase é o teto atual. Os testes e o smoke reproduzem esse comportamento, inclusive depois de restart com Postgres. Broker real e adquirente em outro processo ficam fora desse teto.
+Essa frase é o teto atual. Os testes e o smoke reproduzem esse comportamento, inclusive depois de restart com Postgres e com a fila no RabbitMQ local. Adquirente em outro processo fica fora desse teto.
 
 ## 2. O que está sólido hoje
 
@@ -26,6 +26,7 @@ Essa frase é o teto atual. Os testes e o smoke reproduzem esse comportamento, i
 | Recuperação de `PENDING` quando o gateway já autorizou | `PaymentRecoveryService`, `PaymentStateMachineTest` |
 | Persistência de pagamento, journal e ledger; restart sem segunda autorização/captura | Postgres + Flyway, `PaymentPersistenceRestartTest` |
 | Concorrência API/fila e recuperação de captura/estorno incertos | `PaymentConcurrencyTest`, `PaymentPostingTest` |
+| Fila RabbitMQ; duplicata API/broker não autoriza, captura ou estorna de novo | `PaymentCommandBroker`, `PaymentCommandListener`, `PaymentBrokerTest` |
 
 O README e os guias dos passos descrevem as mesmas decisões: timeout ambíguo, retry com a chave original, fallback que falha, journal do comando liquidado.
 
@@ -34,8 +35,8 @@ O README e os guias dos passos descrevem as mesmas decisões: timeout ambíguo, 
 | Lacuna | Por que enfraquece |
 | --- | --- |
 | **Locks e circuit breaker em memória** | Pagamento, journal e ledger sobrevivem ao restart. Locks e CLOSED / OPEN / HALF_OPEN voltam vazios no boot. |
-| **Fila como POST síncrono** | `/payments/queue/...` publica e processa na mesma thread da request. Não há consumidor, ack, atraso nem redelivery. Isso mostra o segundo canal, não uma fila. |
 | **Gateway simulado no mesmo processo** | O timeout do cliente é real. O adquirente, o ledger e o `Thread.sleep` compartilham o JVM da aplicação. Não há processo, porta nem falha independentes. |
+| **Consumidor da fila no mesmo processo** | O RabbitMQ é real. O listener ainda vive no mesmo app da API. |
 
 Essas lacunas não apagam o que a seção 1 afirma. Elas impedem subir o teto para integração distribuída.
 
@@ -83,4 +84,8 @@ O passo 6 deixa timeout, `5xx` e circuito aberto como `PENDING` retentável. Rec
 
 ## 7. Concorrência e recuperação de posting
 
-O passo 7 cobre chegadas simultâneas da mesma chave e recover/reconcile depois de captura ou estorno incertos. Detalhes: [`passo-07-concorrencia.md`](passo-07-concorrencia.md). O próximo passo do corte é um broker local de verdade. Os itens 1 a 3 da seção 4 já estão no código.
+O passo 7 cobre chegadas simultâneas da mesma chave e recover/reconcile depois de captura ou estorno incertos. Detalhes: [`passo-07-concorrencia.md`](passo-07-concorrencia.md).
+
+## 8. Fila real com broker local
+
+O passo 8 troca a fila em memória por RabbitMQ. API e listener entram no mesmo processador. Detalhes: [`passo-08-fila-real.md`](passo-08-fila-real.md). O próximo passo do corte é o gateway em outro processo. Os itens 1 a 4 da seção 4 já estão no código.

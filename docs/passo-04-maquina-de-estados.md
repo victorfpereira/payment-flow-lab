@@ -96,5 +96,5 @@ curl -si -X POST http://localhost:8080/payments/pay-rec-4/recover
 ## O que ficou para depois
 
 - Persistência: [`passo-05-persistencia.md`](passo-05-persistencia.md)
-- Fila real (RabbitMQ/Kafka)
+- Fila real: [`passo-08-fila-real.md`](passo-08-fila-real.md)
 - Gateway real, PCI, autenticação

@@ -60,6 +60,6 @@ A concorrência de verdade está nos testes automatizados (`PaymentConcurrencyTe
 
 ## O que ficou para depois
 
-- Fila real (RabbitMQ/Kafka)
+- Fila real: [`passo-08-fila-real.md`](passo-08-fila-real.md)
 - Gateway em outro processo
 - Adquirente real, PCI, autenticação

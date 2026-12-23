@@ -11,10 +11,14 @@ docker compose up -d
 .\mvnw.cmd spring-boot:run
 ```
 
+O Compose sobe o Postgres **e** o RabbitMQ. Espere os dois healthchecks antes de iniciar a aplicação.
+
 - API: [http://localhost:8080](http://localhost:8080)
 - Postgres: `localhost:5433` (banco, usuário e senha `paymentlab`)
+- RabbitMQ AMQP: `localhost:5673` (`guest` / `guest`)
+- RabbitMQ management: [http://localhost:15673](http://localhost:15673) (`guest` / `guest`) — fila `payment.commands`
 
-Espere o log de subida do Spring Boot antes de chamar a API. O Flyway aplica o schema no boot.
+Espere o log de subida do Spring Boot antes de chamar a API. O Flyway aplica o schema no boot. Se o RabbitMQ não estiver no ar, a aplicação não sobe.
 
 No Postman, use a URL base `http://localhost:8080`. Nas chamadas com body, envie `Content-Type: application/json`. Autorização, captura e estorno exigem o header `Idempotency-Key`.
 
@@ -84,6 +88,8 @@ Esperado: `200`, `status` = `REFUNDED`, `refundId` começando com `REF-`.
 
 Esperado: `200`, o mesmo `authorizationCode` da primeira autorização. A fila não autoriza de novo.
 
+Por baixo, o POST publicou em `payment.commands` e o listener processou. No management (`http://localhost:15673`) a fila deve voltar a ficar vazia depois da resposta.
+
 ### 7. Recuperar e reconciliar
 
 - Método: `POST`
@@ -145,11 +151,13 @@ Para ver o mesmo fechamento pelo recover, repita os passos 1 a 5 com `pay-ref-re
 Chegadas simultâneas da mesma chave estão nos testes automatizados (`PaymentConcurrencyTest`). No Postman:
 
 1. Prepare duas requests de autorização com a mesma `Idempotency-Key: pay-conc-1` e o mesmo body (`tok_visa`).
-2. Uma vai para `POST /payments/authorizations`. A outra vai para `POST /payments/queue/authorizations`.
+2. Uma vai para `POST /payments/authorizations`. A outra vai para `POST /payments/queue/authorizations` (essa passa pelo RabbitMQ).
 3. Envie as duas o mais junto possível.
 4. As duas devem voltar `AUTHORIZED` com o **mesmo** `AUTH-…`. Consultar `GET /payments/pay-conc-1` confirma um único pagamento.
 
 Repita o mesmo par com captura (`POST /payments/pay-conc-1/captures` e `POST /payments/queue/pay-conc-1/captures`, mesma `Idempotency-Key: cap-conc-1`). As duas devem devolver o mesmo `CAP-…`.
+
+O mesmo vale para o estorno: `POST /payments/pay-conc-1/refunds` e `POST /payments/queue/pay-conc-1/refunds` com `Idempotency-Key: ref-conc-1` devem devolver o mesmo `REF-…`.
 
 ## Timeout: a mesma chave pode tentar de novo
 
@@ -177,7 +185,7 @@ Atalho pelo recover, com outra chave `pay-slow-2`:
 ## O que esperar
 
 - Replay da mesma `Idempotency-Key` **não** autoriza de novo: a segunda autorização de `pay-1` devolve `200` e o mesmo `AUTH-…`.
-- A fila com a mesma chave devolve a **mesma** autorização: `POST /payments/queue/authorizations` com `pay-1` não cria outro `authorizationCode`.
+- A fila com a mesma chave devolve a **mesma** autorização: `POST /payments/queue/authorizations` com `pay-1` publica no RabbitMQ e não cria outro `authorizationCode`.
 - Timeout **não** vira sucesso e **não** congela a chave: `tok_slow` responde `504` com `PENDING`. Reenviar a mesma chave, depois que o gateway concluiu, autoriza uma vez. `recover` alinha o local; o POST seguinte devolve `AUTHORIZED`, não o timeout antigo.
 - Recusa **é** terminal: `tok_fail` grava `FAILED`; o replay devolve a recusa.
 - Captura e estorno também são idempotentes pela chave da operação.
@@ -189,4 +197,4 @@ Atalho pelo recover, com outra chave `pay-slow-2`:
 .\mvnw.cmd test
 ```
 
-Docker precisa estar em execução: os testes sobem um Postgres próprio com Testcontainers. O Compose (`localhost:5433`) é para a aplicação local, não para o Maven.
+Docker precisa estar em execução: os testes sobem Postgres e RabbitMQ próprios com Testcontainers. O Compose (Postgres `localhost:5433`, RabbitMQ `localhost:5673`) é para a aplicação local, não para o Maven.

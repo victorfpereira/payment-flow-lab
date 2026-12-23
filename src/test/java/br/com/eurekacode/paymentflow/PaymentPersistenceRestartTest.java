@@ -95,7 +95,11 @@ class PaymentPersistenceRestartTest extends PostgresTestSupport {
 						"server.port=0",
 						"spring.datasource.url=" + POSTGRES.getJdbcUrl(),
 						"spring.datasource.username=" + POSTGRES.getUsername(),
-						"spring.datasource.password=" + POSTGRES.getPassword())
+						"spring.datasource.password=" + POSTGRES.getPassword(),
+						"spring.rabbitmq.host=" + RABBIT.getHost(),
+						"spring.rabbitmq.port=" + RABBIT.getAmqpPort(),
+						"spring.rabbitmq.username=" + RABBIT.getAdminUsername(),
+						"spring.rabbitmq.password=" + RABBIT.getAdminPassword())
 				.run();
 	}
 

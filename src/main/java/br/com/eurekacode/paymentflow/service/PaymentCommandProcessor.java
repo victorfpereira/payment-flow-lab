@@ -6,7 +6,7 @@ import br.com.eurekacode.paymentflow.domain.CommandSource;
 import br.com.eurekacode.paymentflow.domain.PaymentCommand;
 import br.com.eurekacode.paymentflow.domain.PaymentStatus;
 import br.com.eurekacode.paymentflow.domain.ProcessedCommandStore;
-import br.com.eurekacode.paymentflow.queue.PaymentCommandQueue;
+import br.com.eurekacode.paymentflow.queue.PaymentCommandBroker;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,7 +21,7 @@ public class PaymentCommandProcessor {
 	private final PaymentPostingService paymentPostingService;
 	private final PaymentRecoveryService paymentRecoveryService;
 	private final ProcessedCommandStore processedCommands;
-	private final PaymentCommandQueue commandQueue;
+	private final PaymentCommandBroker commandBroker;
 	private final PaymentLockRegistry locks;
 
 	public PaymentCommandProcessor(
@@ -29,13 +29,13 @@ public class PaymentCommandProcessor {
 			PaymentPostingService paymentPostingService,
 			PaymentRecoveryService paymentRecoveryService,
 			ProcessedCommandStore processedCommands,
-			PaymentCommandQueue commandQueue,
+			PaymentCommandBroker commandBroker,
 			PaymentLockRegistry locks) {
 		this.authorizationService = authorizationService;
 		this.paymentPostingService = paymentPostingService;
 		this.paymentRecoveryService = paymentRecoveryService;
 		this.processedCommands = processedCommands;
-		this.commandQueue = commandQueue;
+		this.commandBroker = commandBroker;
 		this.locks = locks;
 	}
 
@@ -56,13 +56,16 @@ public class PaymentCommandProcessor {
 	}
 
 	public Object acceptFromQueue(PaymentCommand command) {
-		commandQueue.publish(command);
+		return commandBroker.sendAndAwait(command);
+	}
+
+	public Object consumeFromQueue(PaymentCommand command) {
 		return process(command);
 	}
 
 	public void reset() {
 		processedCommands.clear();
-		commandQueue.clear();
+		commandBroker.clear();
 	}
 
 	private Object process(PaymentCommand command) {

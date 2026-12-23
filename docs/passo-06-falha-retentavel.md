@@ -94,6 +94,6 @@ Roteiro Postman: [`testes-manuais.md`](testes-manuais.md).
 ## O que ficou para depois
 
 - Concorrência e recuperação de posting: [`passo-07-concorrencia.md`](passo-07-concorrencia.md)
-- Fila real (RabbitMQ/Kafka)
+- Fila real: [`passo-08-fila-real.md`](passo-08-fila-real.md)
 - Gateway em outro processo
 - Adquirente real, PCI, autenticação
