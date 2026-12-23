@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: payment-flow-lab-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: paymentlab
+      POSTGRES_USER: paymentlab
+      POSTGRES_PASSWORD: paymentlab
+    volumes:
+      - paymentlab-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paymentlab -d paymentlab"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  paymentlab-pgdata:

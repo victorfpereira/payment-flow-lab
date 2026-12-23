@@ -4,7 +4,7 @@
 
 Laboratório incremental de **fluxo de pagamento** em Java 21 e Spring Boot — irmão didático dos labs [`kafka-lab`](https://github.com/victorfpereira/kafka-lab) e [`rabbitmq-lab`](https://github.com/victorfpereira/rabbitmq-lab).
 
-Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md).
+Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## O que este lab demonstra
 
@@ -22,6 +22,7 @@ Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/
 | Circuit breaker | após N falhas o circuito abre; fallback `503` sem sucesso falso |
 | Máquina de estados | API e fila entram no mesmo processador; a segunda chegada não reprocessa |
 | Recuperação | `POST /payments/{key}/recover` alinha `PENDING`/`FAILED`/pendências com o gateway |
+| Persistência | pagamento, journal e ledger no Postgres; restart não apaga a inconsistência |
 
 O gateway simulado também é idempotente: a mesma autorização não gera uma segunda captura, mesmo se o cliente repetir a chamada depois de um timeout.
 
@@ -39,7 +40,9 @@ O gateway simulado também é idempotente: a mesma autorização não gera uma s
 
 **Por que API e fila passam pelo mesmo processador.** A mesma operação pode chegar duas vezes, por canais diferentes. Sem journal e máquina compartilhados, a fila trataria o comando como trabalho novo. A segunda chegada devolve o resultado liquidado e o gateway não autoriza nem captura de novo. A recuperação lê o adquirente e só avança o estado local.
 
-Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md). O teto atual e o próximo passo estão em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
+**Por que persistir pagamento, journal e ledger juntos.** Sem os três, o restart apaga a inconsistência em vez de permitir recuperá-la. O Postgres guarda o registro local, o comando liquidado e o que o gateway simulado já confirmou.
+
+Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md), [`passo-05-persistencia.md`](docs/passo-05-persistencia.md). O teto do lab está em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Stack
 
@@ -50,20 +53,24 @@ Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-
 | RestClient + timeout JDK | chamada ao gateway simulado |
 | Circuit breaker in-process | CLOSED / OPEN / HALF_OPEN na chamada ao gateway |
 | Fila em memória | mesmo comando da API, segundo canal |
-| Memória (`ConcurrentHashMap`) | transação + ledger do gateway + journal de comandos |
-| JUnit 5 + Mockito · JaCoCo | testes unitários e de integração |
+| Postgres 16 + Flyway | pagamento, journal de comandos e ledger do gateway |
+| Docker Compose | Postgres local na porta 5433 |
+| JUnit 5 + Mockito · JaCoCo · Testcontainers | testes unitários e de integração |
 | GitHub Actions | CI JDK 21 + `./mvnw -B test` |
 
 ## Como subir
 
-Requisitos: Java 21. Maven entra pelo wrapper.
+Requisitos: Java 21, Docker. Maven entra pelo wrapper.
 
 ```bash
+docker compose up -d
 .\mvnw.cmd test
 .\mvnw.cmd spring-boot:run
 ```
 
-No Linux/macOS: `./mvnw test` e `./mvnw spring-boot:run`.
+No Linux/macOS: `docker compose up -d`, `./mvnw test` e `./mvnw spring-boot:run`.
+
+Os testes sobem um Postgres próprio com Testcontainers. O Compose é para a aplicação local.
 
 ## Smoke
 
@@ -126,7 +133,7 @@ POST /payments/{key}/recover
 .\mvnw.cmd test
 ```
 
-Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila e recuperação de estado inconsistente. Relatório JaCoCo: `target/site/jacoco/index.html`.
+Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente e restart com Postgres. Relatório JaCoCo: `target/site/jacoco/index.html`.
 
 ## Passos
 
@@ -136,12 +143,14 @@ Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplica
 | 2 | Captura, estorno, split-brain e reconciliação | [`passo-02-consistencia.md`](docs/passo-02-consistencia.md) |
 | 3 | Circuit breaker, timeout e fallback | [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) |
 | 4 | Máquina de estados, API + fila e recuperação | [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) |
+| 5 | Persistência do pagamento, journal e ledger | [`passo-05-persistencia.md`](docs/passo-05-persistencia.md) |
 
-Ponto de corte, lacunas e próximo passo (persistência): [`ponto-de-corte.md`](docs/ponto-de-corte.md).
+Ponto de corte e próximos passos: [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Fora de escopo (ainda consciente)
 
-- Persistência Postgres / Redis — próximo passo, descrito em [`ponto-de-corte.md`](docs/ponto-de-corte.md)
+- Falha retentável versus recusa terminal
+- Testes de concorrência e de recuperação de posting
 - Fila real (RabbitMQ/Kafka)
 - Gateway em outro processo
 - Adquirente real, PCI, autenticação, antifraude, múltiplas moedas, alta disponibilidade

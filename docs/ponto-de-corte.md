@@ -2,13 +2,13 @@
 
 Os passos 1 a 4 fecharam o recorte didático em um processo. Este documento registra o que o lab já pode afirmar, o que ainda enfraquece essa afirmação, até onde o lab vai avançar e qual é o próximo passo.
 
-Guias dos passos: [`passo-01-autorizacao.md`](passo-01-autorizacao.md) · [`passo-02-consistencia.md`](passo-02-consistencia.md) · [`passo-03-resiliencia.md`](passo-03-resiliencia.md) · [`passo-04-maquina-de-estados.md`](passo-04-maquina-de-estados.md).
+Guias dos passos: [`passo-01-autorizacao.md`](passo-01-autorizacao.md) · [`passo-02-consistencia.md`](passo-02-consistencia.md) · [`passo-03-resiliencia.md`](passo-03-resiliencia.md) · [`passo-04-maquina-de-estados.md`](passo-04-maquina-de-estados.md) · [`passo-05-persistencia.md`](passo-05-persistencia.md).
 
 ## 1. O que o lab já resolve
 
 O lab é **didático e de processo único**. Ele não autoriza a mesma chave duas vezes, não trata timeout como sucesso, reconcilia uma captura incerta, abre o circuito sem confirmar o que o gateway não confirmou e ignora a segunda chegada sequencial da mesma operação pela API ou pela fila. Ainda **não** sustenta a afirmação de integração distribuída de pagamentos em produção.
 
-Essa frase é o teto atual. Os testes e o smoke reproduzem esse comportamento enquanto o processo está no ar. Restart, broker real e adquirente em outro processo ficam fora desse teto.
+Essa frase é o teto atual. Os testes e o smoke reproduzem esse comportamento, inclusive depois de restart com Postgres. Broker real e adquirente em outro processo ficam fora desse teto.
 
 ## 2. O que está sólido hoje
 
@@ -23,6 +23,7 @@ Essa frase é o teto atual. Os testes e o smoke reproduzem esse comportamento en
 | Máquina de estados como porta das transições | `PaymentStateMachine` |
 | Segunda chegada sequencial API/fila no mesmo processador | `PaymentCommandProcessor`, `PaymentStateMachineTest` |
 | Recuperação de `PENDING` e de `FAILED`/`GATEWAY_TIMEOUT` quando o gateway já autorizou | `PaymentRecoveryService`, `PaymentStateMachineTest` |
+| Persistência de pagamento, journal e ledger; restart sem segunda autorização/captura | Postgres + Flyway, `PaymentPersistenceRestartTest` |
 
 O README e os guias dos passos descrevem as mesmas decisões: timeout ambíguo, retry com a chave original, fallback que falha, journal do comando liquidado.
 
@@ -30,7 +31,7 @@ O README e os guias dos passos descrevem as mesmas decisões: timeout ambíguo, 
 
 | Lacuna | Por que enfraquece |
 | --- | --- |
-| **Estado em memória** | Transação, journal, locks e ledger do gateway vivem em `ConcurrentHashMap`. Um restart apaga os dois lados da inconsistência. A recuperação só vale enquanto o processo vive. |
+| **Locks e circuit breaker em memória** | Pagamento, journal e ledger sobrevivem ao restart. Locks e CLOSED / OPEN / HALF_OPEN voltam vazios no boot. |
 | **Timeout ou circuito congelados como resultado final da chave** | Autorização `FAILED` por `GATEWAY_TIMEOUT`, `GATEWAY_ERROR` ou `GATEWAY_CIRCUIT_OPEN` entra no journal e no store como concluída. O replay da mesma chave devolve essa falha. Depois de um `recover` que alinhou o local para `AUTHORIZED`, um novo POST da autorização ainda pode devolver o `FAILED` antigo. Circuito aberto nem chamou o gateway; a mesma chave não tenta de novo. |
 | **Fila como POST síncrono** | `/payments/queue/...` publica e consome na mesma thread da request. Não há consumidor, ack, atraso nem redelivery. Isso mostra o segundo canal, não uma fila. |
 | **Testes só sequenciais** | Os testes de duplicata chamam API e depois fila, ou o inverso. Não exercitam a mesma chave ao mesmo tempo, nem recover/retry de posting depois de captura ou estorno incertos. |
@@ -52,9 +53,9 @@ O lab **não** vai adicionar adquirente real, PCI, antifraude, múltiplas moedas
 
 **Por que este corte.** Outra pessoa precisa conseguir subir o lab, reproduzir timeout, idempotência, captura incerta, circuito aberto e a segunda chegada da mesma operação, e partir daí em direção a um processo real. Persistência, falha retentável, testes de corrida, broker local e gateway separado ensinam essa passagem. Adquirente real, PCI, antifraude, várias moedas e alta disponibilidade transformariam o laboratório em produto de pagamento, com outro contrato, outro risco e outro custo de operação.
 
-## 5. Próximo passo: persistência
+## 5. Persistência
 
-Ainda não implementar. O passo seguinte grava o que hoje some no restart, para a inconsistência continuar observável depois que o processo volta.
+O passo 5 grava o que sumia no restart, para a inconsistência continuar observável depois que o processo volta. Detalhes: [`passo-05-persistencia.md`](passo-05-persistencia.md).
 
 ### O que precisa sobreviver a restart
 
@@ -74,4 +75,4 @@ Postgres é o candidato já citado nos passos anteriores. Redis pode entrar como
 - Adquirente real, PCI, autenticação, antifraude, múltiplas moedas, alta disponibilidade, múltiplas instâncias com lock distribuído.
 - Circuit breaker persistido. O estado CLOSED / OPEN / HALF_OPEN pode voltar a CLOSED no boot; o que não pode sumir é o pagamento e o que o gateway já confirmou.
 
-Quando este passo existir, o lab ainda será didático. A diferença é que restart deixa de apagar a inconsistência que os passos 2 e 4 ensinaram a recuperar.
+Com a persistência no lugar, o lab ainda é didático. Restart deixa de apagar a inconsistência que os passos 2 e 4 ensinaram a recuperar. O próximo passo do corte é falha retentável versus recusa terminal.

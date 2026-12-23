@@ -24,7 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class PaymentPostingTest {
+class PaymentPostingTest extends PostgresTestSupport {
 
 	@LocalServerPort
 	private int port;

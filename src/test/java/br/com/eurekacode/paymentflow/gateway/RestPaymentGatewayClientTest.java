@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import br.com.eurekacode.paymentflow.PostgresTestSupport;
 import br.com.eurekacode.paymentflow.config.PaymentGatewayProperties;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -13,7 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class RestPaymentGatewayClientTest {
+class RestPaymentGatewayClientTest extends PostgresTestSupport {
 
 	@LocalServerPort
 	private int port;

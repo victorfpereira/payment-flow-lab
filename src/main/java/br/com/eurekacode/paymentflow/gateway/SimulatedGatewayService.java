@@ -35,6 +35,7 @@ public class SimulatedGatewayService {
 			GatewayAuthorizationResponse response = decide(request);
 			boolean authorized = response.approved();
 			call.complete(response, authorized, request.cardToken());
+			ledger.save(idempotencyKey);
 			if (authorized) {
 				ledger.incrementAuthorizations();
 			}
@@ -58,6 +59,7 @@ public class SimulatedGatewayService {
 			simulateLatency(properties.captureSlowToken().equals(call.cardToken()), properties.postSlowDelay());
 			String captureId = "CAP-" + UUID.randomUUID();
 			call.capture(captureId, captureKey);
+			ledger.save(request.authorizationKey());
 			ledger.incrementCaptures();
 			log.info("Gateway captured authorizationKey={} captureId={}", request.authorizationKey(), captureId);
 			return new GatewayCaptureResponse(captureId, true, null);
@@ -78,6 +80,7 @@ public class SimulatedGatewayService {
 			simulateLatency(properties.refundSlowToken().equals(call.cardToken()), properties.postSlowDelay());
 			String refundId = "REF-" + UUID.randomUUID();
 			call.refund(refundId, refundKey);
+			ledger.save(request.authorizationKey());
 			ledger.incrementRefunds();
 			log.info("Gateway refunded authorizationKey={} refundId={}", request.authorizationKey(), refundId);
 			return new GatewayRefundResponse(refundId, true, null);

@@ -47,6 +47,37 @@ public class PaymentTransaction {
 				request.cardToken());
 	}
 
+	public static PaymentTransaction restore(
+			String id,
+			String idempotencyKey,
+			BigDecimal amount,
+			String currency,
+			String merchantId,
+			String cardToken,
+			PaymentStatus status,
+			String authorizationCode,
+			String captureId,
+			String refundId,
+			String captureIdempotencyKey,
+			String refundIdempotencyKey,
+			String failureReason) {
+		PaymentTransaction transaction = new PaymentTransaction(
+				id,
+				idempotencyKey,
+				amount,
+				currency,
+				merchantId,
+				cardToken);
+		transaction.status = status;
+		transaction.authorizationCode = authorizationCode;
+		transaction.captureId = captureId;
+		transaction.refundId = refundId;
+		transaction.captureIdempotencyKey = captureIdempotencyKey;
+		transaction.refundIdempotencyKey = refundIdempotencyKey;
+		transaction.failureReason = failureReason;
+		return transaction;
+	}
+
 	public void authorize(String authorizationCode) {
 		this.status = PaymentStatus.AUTHORIZED;
 		this.authorizationCode = authorizationCode;

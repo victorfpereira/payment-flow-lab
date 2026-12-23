@@ -4,6 +4,13 @@ server:
 spring:
   application:
     name: payment-flow-lab
+  datasource:
+    url: jdbc:postgresql://localhost:5433/paymentlab
+    username: paymentlab
+    password: paymentlab
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
 
 payment:
   gateway:
@@ -30,6 +37,9 @@ management:
   endpoint:
     health:
       show-details: always
+  health:
+    db:
+      enabled: true
 
 logging:
   pattern:

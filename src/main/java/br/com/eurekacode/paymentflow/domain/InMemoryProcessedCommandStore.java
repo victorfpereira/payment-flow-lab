@@ -2,9 +2,6 @@ package br.com.eurekacode.paymentflow.domain;
 
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.stereotype.Repository;
-
-@Repository
 public class InMemoryProcessedCommandStore implements ProcessedCommandStore {
 
 	private final ConcurrentHashMap<String, Object> byCommandId = new ConcurrentHashMap<>();

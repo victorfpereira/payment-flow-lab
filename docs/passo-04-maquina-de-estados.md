@@ -95,6 +95,6 @@ curl -si -X POST http://localhost:8080/payments/pay-rec-4/recover
 
 ## O que ficou para depois
 
-- Persistência Postgres / Redis
+- Persistência: [`passo-05-persistencia.md`](passo-05-persistencia.md)
 - Fila real (RabbitMQ/Kafka)
 - Gateway real, PCI, autenticação
