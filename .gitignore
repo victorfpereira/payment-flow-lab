@@ -1,0 +1,54 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code / Cursor ###
+.vscode/
+.cursor/
+.impeccable/
+
+### OS / logs / local ###
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.swp
+*~
+
+### Env / secrets (nunca commitar) ###
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+### Testcontainers / Docker leftovers ###
+.testcontainers/

@@ -1,0 +1,28 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: payment-flow-lab
+
+payment:
+  gateway:
+    connect-timeout: 300ms
+    read-timeout: 400ms
+    max-attempts: 2
+    fail-token: tok_fail
+    slow-token: tok_slow
+    slow-delay: 2s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"

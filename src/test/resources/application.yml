@@ -1,0 +1,8 @@
+payment:
+  gateway:
+    connect-timeout: 200ms
+    read-timeout: 250ms
+    max-attempts: 2
+    fail-token: tok_fail
+    slow-token: tok_slow
+    slow-delay: 1s
