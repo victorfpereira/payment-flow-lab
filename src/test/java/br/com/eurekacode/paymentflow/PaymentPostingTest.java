@@ -121,6 +121,89 @@ class PaymentPostingTest extends PostgresTestSupport {
 		assertThat(get("pay-rec")).isEqualTo(reconciled);
 	}
 
+	@Test
+	void recoverAlignsUncertainCaptureWithoutCapturingAgain() {
+		authorize("pay-rec-cap", "tok_slow_capture");
+		post("/payments/pay-rec-cap/captures", "cap-recover");
+		await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+				assertThat(gatewayLedger.captureCount("pay-rec-cap")).isEqualTo(1));
+		assertThat(get("pay-rec-cap").status()).isEqualTo(PaymentStatus.CAPTURE_PENDING);
+
+		PaymentResponse recovered = restClient.post()
+				.uri("/payments/pay-rec-cap/recover")
+				.retrieve()
+				.body(PaymentResponse.class);
+
+		assertThat(recovered).isNotNull();
+		assertThat(recovered.status()).isEqualTo(PaymentStatus.CAPTURED);
+		assertThat(recovered.captureId()).startsWith("CAP-");
+		assertThat(gatewayLedger.captureCount("pay-rec-cap")).isEqualTo(1);
+		assertThat(get("pay-rec-cap")).isEqualTo(recovered);
+	}
+
+	@Test
+	void refundTimeoutLeavesGatewayRefundedAndLocalPending() {
+		authorize("pay-ref-slow", "tok_slow_refund");
+		assertThat(post("/payments/pay-ref-slow/captures", "cap-ref-slow").getStatusCode()).isEqualTo(HttpStatus.OK);
+
+		ResponseEntity<PaymentResponse> refund = post("/payments/pay-ref-slow/refunds", "ref-slow");
+
+		assertThat(refund.getStatusCode()).isEqualTo(HttpStatus.GATEWAY_TIMEOUT);
+		assertThat(refund.getBody()).isNotNull();
+		assertThat(refund.getBody().status()).isEqualTo(PaymentStatus.REFUND_PENDING);
+		assertThat(refund.getBody().failureReason()).isEqualTo(FailureReason.REFUND_TIMEOUT);
+
+		await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+				assertThat(gatewayLedger.refundCount("pay-ref-slow")).isEqualTo(1));
+
+		PaymentResponse local = get("pay-ref-slow");
+		assertThat(local.status()).isEqualTo(PaymentStatus.REFUND_PENDING);
+		assertThat(local.refundId()).isNull();
+	}
+
+	@Test
+	void reconciliationAlignsUncertainRefundWithoutRefundingAgain() {
+		authorize("pay-ref-rec", "tok_slow_refund");
+		assertThat(post("/payments/pay-ref-rec/captures", "cap-ref-rec").getStatusCode()).isEqualTo(HttpStatus.OK);
+		post("/payments/pay-ref-rec/refunds", "ref-rec");
+		await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+				assertThat(gatewayLedger.refundCount("pay-ref-rec")).isEqualTo(1));
+
+		PaymentResponse reconciled = restClient.post()
+				.uri("/payments/pay-ref-rec/reconcile")
+				.retrieve()
+				.body(PaymentResponse.class);
+
+		assertThat(reconciled).isNotNull();
+		assertThat(reconciled.status()).isEqualTo(PaymentStatus.REFUNDED);
+		assertThat(reconciled.refundId()).startsWith("REF-");
+		assertThat(reconciled.failureReason()).isNull();
+		assertThat(gatewayLedger.refundCount("pay-ref-rec")).isEqualTo(1);
+		assertThat(get("pay-ref-rec")).isEqualTo(reconciled);
+	}
+
+	@Test
+	void recoverAlignsUncertainRefundWithoutRefundingAgain() {
+		authorize("pay-ref-recover", "tok_slow_refund");
+		assertThat(post("/payments/pay-ref-recover/captures", "cap-ref-recover").getStatusCode())
+				.isEqualTo(HttpStatus.OK);
+		post("/payments/pay-ref-recover/refunds", "ref-recover");
+		await().atMost(Duration.ofSeconds(3)).untilAsserted(() ->
+				assertThat(gatewayLedger.refundCount("pay-ref-recover")).isEqualTo(1));
+		assertThat(get("pay-ref-recover").status()).isEqualTo(PaymentStatus.REFUND_PENDING);
+
+		PaymentResponse recovered = restClient.post()
+				.uri("/payments/pay-ref-recover/recover")
+				.retrieve()
+				.body(PaymentResponse.class);
+
+		assertThat(recovered).isNotNull();
+		assertThat(recovered.status()).isEqualTo(PaymentStatus.REFUNDED);
+		assertThat(recovered.refundId()).startsWith("REF-");
+		assertThat(gatewayLedger.refundCount("pay-ref-recover")).isEqualTo(1);
+		assertThat(get("pay-ref-recover")).isEqualTo(recovered);
+	}
+
 	private void authorize(String idempotencyKey, String cardToken) {
 		AuthorizationRequest body = new AuthorizationRequest(
 				new BigDecimal("199.90"),

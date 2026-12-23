@@ -57,8 +57,7 @@ public class PaymentCommandProcessor {
 
 	public Object acceptFromQueue(PaymentCommand command) {
 		commandQueue.publish(command);
-		PaymentCommand queued = commandQueue.poll();
-		return process(queued != null ? queued : command);
+		return process(command);
 	}
 
 	public void reset() {
@@ -67,7 +66,7 @@ public class PaymentCommandProcessor {
 	}
 
 	private Object process(PaymentCommand command) {
-		synchronized (locks.lockFor(command.commandId())) {
+		synchronized (locks.lockFor(command.paymentKey())) {
 			Optional<Object> stored = processedCommands.find(command.commandId());
 			if (stored.isPresent()) {
 				log.info(

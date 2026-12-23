@@ -2,11 +2,11 @@
 
 Os passos 1 a 4 fecharam o recorte didático em um processo. Este documento registra o que o lab já pode afirmar, o que ainda enfraquece essa afirmação, até onde o lab vai avançar e qual é o próximo passo.
 
-Guias dos passos: [`passo-01-autorizacao.md`](passo-01-autorizacao.md) · [`passo-02-consistencia.md`](passo-02-consistencia.md) · [`passo-03-resiliencia.md`](passo-03-resiliencia.md) · [`passo-04-maquina-de-estados.md`](passo-04-maquina-de-estados.md) · [`passo-05-persistencia.md`](passo-05-persistencia.md) · [`passo-06-falha-retentavel.md`](passo-06-falha-retentavel.md).
+Guias dos passos: [`passo-01-autorizacao.md`](passo-01-autorizacao.md) · [`passo-02-consistencia.md`](passo-02-consistencia.md) · [`passo-03-resiliencia.md`](passo-03-resiliencia.md) · [`passo-04-maquina-de-estados.md`](passo-04-maquina-de-estados.md) · [`passo-05-persistencia.md`](passo-05-persistencia.md) · [`passo-06-falha-retentavel.md`](passo-06-falha-retentavel.md) · [`passo-07-concorrencia.md`](passo-07-concorrencia.md).
 
 ## 1. O que o lab já resolve
 
-O lab é **didático e de processo único**. Ele não autoriza a mesma chave duas vezes, não trata timeout como sucesso, reconcilia uma captura incerta, abre o circuito sem confirmar o que o gateway não confirmou e ignora a segunda chegada sequencial da mesma operação pela API ou pela fila. Ainda **não** sustenta a afirmação de integração distribuída de pagamentos em produção.
+O lab é **didático e de processo único**. Ele não autoriza a mesma chave duas vezes, não trata timeout como sucesso, reconcilia captura e estorno incertos, abre o circuito sem confirmar o que o gateway não confirmou e ignora a segunda chegada da mesma operação, inclusive quando API e fila chegam juntas. Ainda **não** sustenta a afirmação de integração distribuída de pagamentos em produção.
 
 Essa frase é o teto atual. Os testes e o smoke reproduzem esse comportamento, inclusive depois de restart com Postgres. Broker real e adquirente em outro processo ficam fora desse teto.
 
@@ -25,6 +25,7 @@ Essa frase é o teto atual. Os testes e o smoke reproduzem esse comportamento, i
 | Segunda chegada sequencial API/fila no mesmo processador | `PaymentCommandProcessor`, `PaymentStateMachineTest` |
 | Recuperação de `PENDING` quando o gateway já autorizou | `PaymentRecoveryService`, `PaymentStateMachineTest` |
 | Persistência de pagamento, journal e ledger; restart sem segunda autorização/captura | Postgres + Flyway, `PaymentPersistenceRestartTest` |
+| Concorrência API/fila e recuperação de captura/estorno incertos | `PaymentConcurrencyTest`, `PaymentPostingTest` |
 
 O README e os guias dos passos descrevem as mesmas decisões: timeout ambíguo, retry com a chave original, fallback que falha, journal do comando liquidado.
 
@@ -33,8 +34,7 @@ O README e os guias dos passos descrevem as mesmas decisões: timeout ambíguo, 
 | Lacuna | Por que enfraquece |
 | --- | --- |
 | **Locks e circuit breaker em memória** | Pagamento, journal e ledger sobrevivem ao restart. Locks e CLOSED / OPEN / HALF_OPEN voltam vazios no boot. |
-| **Fila como POST síncrono** | `/payments/queue/...` publica e consome na mesma thread da request. Não há consumidor, ack, atraso nem redelivery. Isso mostra o segundo canal, não uma fila. |
-| **Testes só sequenciais** | Os testes de duplicata chamam API e depois fila, ou o inverso. Não exercitam a mesma chave ao mesmo tempo, nem recover/retry de posting depois de captura ou estorno incertos. |
+| **Fila como POST síncrono** | `/payments/queue/...` publica e processa na mesma thread da request. Não há consumidor, ack, atraso nem redelivery. Isso mostra o segundo canal, não uma fila. |
 | **Gateway simulado no mesmo processo** | O timeout do cliente é real. O adquirente, o ledger e o `Thread.sleep` compartilham o JVM da aplicação. Não há processo, porta nem falha independentes. |
 
 Essas lacunas não apagam o que a seção 1 afirma. Elas impedem subir o teto para integração distribuída.
@@ -79,4 +79,8 @@ Com a persistência no lugar, o lab ainda é didático. Restart deixa de apagar 
 
 ## 6. Falha retentável versus recusa terminal
 
-O passo 6 deixa timeout, `5xx` e circuito aberto como `PENDING` retentável. Recusa do gateway continua `FAILED`. Detalhes: [`passo-06-falha-retentavel.md`](passo-06-falha-retentavel.md). O próximo passo do corte é testes de concorrência e de recuperação de posting.
+O passo 6 deixa timeout, `5xx` e circuito aberto como `PENDING` retentável. Recusa do gateway continua `FAILED`. Detalhes: [`passo-06-falha-retentavel.md`](passo-06-falha-retentavel.md).
+
+## 7. Concorrência e recuperação de posting
+
+O passo 7 cobre chegadas simultâneas da mesma chave e recover/reconcile depois de captura ou estorno incertos. Detalhes: [`passo-07-concorrencia.md`](passo-07-concorrencia.md). O próximo passo do corte é um broker local de verdade. Os itens 1 a 3 da seção 4 já estão no código.

@@ -4,7 +4,7 @@
 
 Laboratório incremental de **fluxo de pagamento** em Java 21 e Spring Boot — irmão didático dos labs [`kafka-lab`](https://github.com/victorfpereira/kafka-lab) e [`rabbitmq-lab`](https://github.com/victorfpereira/rabbitmq-lab).
 
-Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md) · [`docs/testes-manuais.md`](docs/testes-manuais.md).
+Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md) · [`docs/passo-03-resiliencia.md`](docs/passo-03-resiliencia.md) · [`docs/passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) · [`docs/passo-05-persistencia.md`](docs/passo-05-persistencia.md) · [`docs/passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) · [`docs/passo-07-concorrencia.md`](docs/passo-07-concorrencia.md) · [`docs/ponto-de-corte.md`](docs/ponto-de-corte.md) · [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
 ## O que este lab demonstra
 
@@ -24,6 +24,8 @@ Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/
 | Recuperação | `POST /payments/{key}/recover` alinha `PENDING`/`FAILED`/pendências com o gateway |
 | Persistência | pagamento, journal e ledger no Postgres; restart não apaga a inconsistência |
 | Falha retentável | a mesma chave pode tentar de novo depois de timeout, erro transitório ou circuito aberto |
+| Concorrência | API e fila juntas, ou captura/estorno simultâneos, não postam duas vezes |
+| Recuperação de posting | `recover`/`reconcile` fecham captura e estorno incertos sem segundo posting |
 
 O gateway simulado também é idempotente: a mesma autorização não gera uma segunda captura, mesmo se o cliente repetir a chamada depois de um timeout.
 
@@ -45,7 +47,9 @@ O gateway simulado também é idempotente: a mesma autorização não gera uma s
 
 **Por que timeout não congela a chave.** Timeout, `5xx` e circuito aberto não são decisão do emissor. A chave fica `PENDING` e o journal não grava esse resultado. Só `AUTHORIZED` e recusa (`GATEWAY_DECLINED`) são desfecho da autorização.
 
-Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md), [`passo-05-persistencia.md`](docs/passo-05-persistencia.md), [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md). O teto do lab está em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
+**Por que o lock é pela chave do pagamento.** API e fila, captura e recover, podem chegar juntos. Sem uma trava por pagamento, duas leituras viam o mesmo estado e tentavam o posting de novo. O gateway idempotente segura o ledger; o lock segura o registro local.
+
+Detalhes: [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md), [`passo-02-consistencia.md`](docs/passo-02-consistencia.md), [`passo-03-resiliencia.md`](docs/passo-03-resiliencia.md), [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md), [`passo-05-persistencia.md`](docs/passo-05-persistencia.md), [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md), [`passo-07-concorrencia.md`](docs/passo-07-concorrencia.md). O teto do lab está em [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Stack
 
@@ -138,7 +142,7 @@ POST /payments/{key}/recover
 .\mvnw.cmd test
 ```
 
-Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente, restart com Postgres e retry da mesma chave depois de timeout. Relatório JaCoCo: `target/site/jacoco/index.html`. Docker precisa estar em execução.
+Cobre autorização, captura, estorno, reconciliação, circuit breaker, duplicata API/fila, recuperação de estado inconsistente, restart com Postgres, retry da mesma chave depois de timeout, concorrência e recuperação de posting. Relatório JaCoCo: `target/site/jacoco/index.html`. Docker precisa estar em execução.
 
 Teste manual no Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 
@@ -152,12 +156,12 @@ Teste manual no Postman: [`docs/testes-manuais.md`](docs/testes-manuais.md).
 | 4 | Máquina de estados, API + fila e recuperação | [`passo-04-maquina-de-estados.md`](docs/passo-04-maquina-de-estados.md) |
 | 5 | Persistência do pagamento, journal e ledger | [`passo-05-persistencia.md`](docs/passo-05-persistencia.md) |
 | 6 | Falha retentável versus recusa terminal | [`passo-06-falha-retentavel.md`](docs/passo-06-falha-retentavel.md) |
+| 7 | Concorrência e recuperação de posting | [`passo-07-concorrencia.md`](docs/passo-07-concorrencia.md) |
 
 Ponto de corte e próximos passos: [`ponto-de-corte.md`](docs/ponto-de-corte.md).
 
 ## Fora de escopo (ainda consciente)
 
-- Testes de concorrência e de recuperação de posting
 - Fila real (RabbitMQ/Kafka)
 - Gateway em outro processo
 - Adquirente real, PCI, autenticação, antifraude, múltiplas moedas, alta disponibilidade

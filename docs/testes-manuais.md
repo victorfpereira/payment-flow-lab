@@ -116,7 +116,40 @@ Troque só o `cardToken` no body da autorização.
 
 Três autorizações com `tok_down` e chaves diferentes abrem o circuit breaker. O POST seguinte falha rápido com `503`, `PENDING` e `GATEWAY_CIRCUIT_OPEN`. Essa chave também pode tentar de novo quando o circuito fechar.
 
-Para ver captura incerta: autorize com `tok_slow_capture` e chave nova, capture, depois `POST /payments/{chave}/reconcile`.
+## Captura incerta
+
+Use chaves `pay-cap-slow` e `cap-slow`.
+
+1. Autorize: `POST /payments/authorizations`, `Idempotency-Key: pay-cap-slow`, body igual ao da seção 1 com `"cardToken": "tok_slow_capture"`. Esperado: `201`, `AUTHORIZED`.
+2. Capture: `POST /payments/pay-cap-slow/captures`, `Idempotency-Key: cap-slow`. Esperado: `504`, `status` = `CAPTURE_PENDING`.
+3. Espere cerca de 2 segundos.
+4. Consulte: `GET /payments/pay-cap-slow`. Esperado: ainda `CAPTURE_PENDING`, `captureId` vazio.
+5. Reconcilie: `POST /payments/pay-cap-slow/reconcile`. Esperado: `200`, `CAPTURED`, `captureId` começando com `CAP-`.
+6. Recupere: `POST /payments/pay-cap-slow/recover`. Esperado: continua `CAPTURED`, o mesmo `CAP-…`. Não há segunda captura.
+
+## Estorno incerto
+
+Use chaves `pay-ref-slow`, `cap-ref-slow` e `ref-slow`.
+
+1. Autorize: `POST /payments/authorizations`, `Idempotency-Key: pay-ref-slow`, body igual ao da seção 1 com `"cardToken": "tok_slow_refund"`. Esperado: `201`, `AUTHORIZED`.
+2. Capture: `POST /payments/pay-ref-slow/captures`, `Idempotency-Key: cap-ref-slow`. Esperado: `200`, `CAPTURED`.
+3. Estorne: `POST /payments/pay-ref-slow/refunds`, `Idempotency-Key: ref-slow`. Esperado: `504`, `status` = `REFUND_PENDING`.
+4. Espere cerca de 2 segundos.
+5. Consulte: `GET /payments/pay-ref-slow`. Esperado: ainda `REFUND_PENDING`, `refundId` vazio.
+6. Reconcilie: `POST /payments/pay-ref-slow/reconcile`. Esperado: `200`, `REFUNDED`, `refundId` começando com `REF-`. Não há segundo estorno.
+
+Para ver o mesmo fechamento pelo recover, repita os passos 1 a 5 com `pay-ref-recover` / `cap-ref-recover` / `ref-recover` e, no passo 6, chame `POST /payments/pay-ref-recover/recover`. Esperado: `REFUNDED` e um único `REF-…`.
+
+## API e fila ao mesmo tempo
+
+Chegadas simultâneas da mesma chave estão nos testes automatizados (`PaymentConcurrencyTest`). No Postman:
+
+1. Prepare duas requests de autorização com a mesma `Idempotency-Key: pay-conc-1` e o mesmo body (`tok_visa`).
+2. Uma vai para `POST /payments/authorizations`. A outra vai para `POST /payments/queue/authorizations`.
+3. Envie as duas o mais junto possível.
+4. As duas devem voltar `AUTHORIZED` com o **mesmo** `AUTH-…`. Consultar `GET /payments/pay-conc-1` confirma um único pagamento.
+
+Repita o mesmo par com captura (`POST /payments/pay-conc-1/captures` e `POST /payments/queue/pay-conc-1/captures`, mesma `Idempotency-Key: cap-conc-1`). As duas devem devolver o mesmo `CAP-…`.
 
 ## Timeout: a mesma chave pode tentar de novo
 
@@ -148,6 +181,7 @@ Atalho pelo recover, com outra chave `pay-slow-2`:
 - Timeout **não** vira sucesso e **não** congela a chave: `tok_slow` responde `504` com `PENDING`. Reenviar a mesma chave, depois que o gateway concluiu, autoriza uma vez. `recover` alinha o local; o POST seguinte devolve `AUTHORIZED`, não o timeout antigo.
 - Recusa **é** terminal: `tok_fail` grava `FAILED`; o replay devolve a recusa.
 - Captura e estorno também são idempotentes pela chave da operação.
+- Captura ou estorno lentos **não** viram sucesso no timeout. `reconcile` ou `recover` alinham o local com o gateway, sem segundo posting.
 
 ## Testes automatizados
 
