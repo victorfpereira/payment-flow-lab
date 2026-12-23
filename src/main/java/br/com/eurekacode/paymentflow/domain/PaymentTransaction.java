@@ -15,6 +15,10 @@ public class PaymentTransaction {
 	private final String cardToken;
 	private PaymentStatus status;
 	private String authorizationCode;
+	private String captureId;
+	private String refundId;
+	private String captureIdempotencyKey;
+	private String refundIdempotencyKey;
 	private String failureReason;
 
 	public PaymentTransaction(
@@ -55,8 +59,56 @@ public class PaymentTransaction {
 		this.failureReason = reason;
 	}
 
+	public void beginCapture(String captureIdempotencyKey) {
+		this.captureIdempotencyKey = captureIdempotencyKey;
+		this.status = PaymentStatus.CAPTURE_PENDING;
+		this.failureReason = null;
+	}
+
+	public void markCaptured(String captureId) {
+		this.captureId = captureId;
+		this.status = PaymentStatus.CAPTURED;
+		this.failureReason = null;
+	}
+
+	public void markCaptureUnknown(String reason) {
+		this.status = PaymentStatus.CAPTURE_PENDING;
+		this.failureReason = reason;
+	}
+
+	public void beginRefund(String refundIdempotencyKey) {
+		this.refundIdempotencyKey = refundIdempotencyKey;
+		this.status = PaymentStatus.REFUND_PENDING;
+		this.failureReason = null;
+	}
+
+	public void markRefunded(String refundId) {
+		this.refundId = refundId;
+		this.status = PaymentStatus.REFUNDED;
+		this.failureReason = null;
+	}
+
+	public void markRefundUnknown(String reason) {
+		this.status = PaymentStatus.REFUND_PENDING;
+		this.failureReason = reason;
+	}
+
+	public void alignAuthorized(String authorizationCode) {
+		this.status = PaymentStatus.AUTHORIZED;
+		this.authorizationCode = authorizationCode;
+		this.failureReason = null;
+	}
+
 	public boolean isCompleted() {
 		return status != PaymentStatus.PENDING;
+	}
+
+	public boolean canCapture() {
+		return status == PaymentStatus.AUTHORIZED || status == PaymentStatus.CAPTURE_PENDING;
+	}
+
+	public boolean canRefund() {
+		return status == PaymentStatus.CAPTURED || status == PaymentStatus.REFUND_PENDING;
 	}
 
 	public boolean matches(AuthorizationRequest request) {
@@ -96,6 +148,22 @@ public class PaymentTransaction {
 
 	public String getAuthorizationCode() {
 		return authorizationCode;
+	}
+
+	public String getCaptureId() {
+		return captureId;
+	}
+
+	public String getRefundId() {
+		return refundId;
+	}
+
+	public String getCaptureIdempotencyKey() {
+		return captureIdempotencyKey;
+	}
+
+	public String getRefundIdempotencyKey() {
+		return refundIdempotencyKey;
 	}
 
 	public String getFailureReason() {

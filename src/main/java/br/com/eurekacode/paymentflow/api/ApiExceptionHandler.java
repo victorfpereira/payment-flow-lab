@@ -19,4 +19,9 @@ public class ApiExceptionHandler {
 	public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException ex) {
 		return ResponseEntity.badRequest().body(Map.of("error", "Invalid authorization request"));
 	}
+
+	@ExceptionHandler(InvalidPaymentStateException.class)
+	public ResponseEntity<Map<String, String>> handleInvalidState(InvalidPaymentStateException ex) {
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
+	}
 }

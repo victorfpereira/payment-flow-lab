@@ -6,3 +6,6 @@ payment:
     fail-token: tok_fail
     slow-token: tok_slow
     slow-delay: 1s
+    capture-slow-token: tok_slow_capture
+    refund-slow-token: tok_slow_refund
+    post-slow-delay: 1s

@@ -2,6 +2,8 @@ package br.com.eurekacode.paymentflow.api;
 
 import br.com.eurekacode.paymentflow.service.AuthorizationResult;
 import br.com.eurekacode.paymentflow.service.AuthorizationService;
+import br.com.eurekacode.paymentflow.service.PaymentPostingService;
+import br.com.eurekacode.paymentflow.service.PostingResult;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,17 +23,46 @@ public class AuthorizationController {
 	public static final String IDEMPOTENCY_HEADER = "Idempotency-Key";
 
 	private final AuthorizationService authorizationService;
+	private final PaymentPostingService paymentPostingService;
 
-	public AuthorizationController(AuthorizationService authorizationService) {
+	public AuthorizationController(
+			AuthorizationService authorizationService,
+			PaymentPostingService paymentPostingService) {
 		this.authorizationService = authorizationService;
+		this.paymentPostingService = paymentPostingService;
 	}
 
 	@GetMapping("/{idempotencyKey}")
-	public AuthorizationResponse find(@PathVariable String idempotencyKey) {
+	public PaymentResponse find(@PathVariable String idempotencyKey) {
 		return authorizationService.findByIdempotencyKey(idempotencyKey)
 				.orElseThrow(() -> new ResponseStatusException(
 						HttpStatus.NOT_FOUND,
 						"Payment not found for idempotencyKey=" + idempotencyKey));
+	}
+
+	@PostMapping("/{idempotencyKey}/captures")
+	public ResponseEntity<PaymentResponse> capture(
+			@PathVariable String idempotencyKey,
+			@RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String captureKey) {
+		PostingResult result = paymentPostingService.capture(idempotencyKey, requireIdempotencyKey(captureKey));
+		return ResponseEntity.status(result.httpStatus())
+				.header(IDEMPOTENCY_HEADER, captureKey.trim())
+				.body(result.body());
+	}
+
+	@PostMapping("/{idempotencyKey}/refunds")
+	public ResponseEntity<PaymentResponse> refund(
+			@PathVariable String idempotencyKey,
+			@RequestHeader(value = IDEMPOTENCY_HEADER, required = false) String refundKey) {
+		PostingResult result = paymentPostingService.refund(idempotencyKey, requireIdempotencyKey(refundKey));
+		return ResponseEntity.status(result.httpStatus())
+				.header(IDEMPOTENCY_HEADER, refundKey.trim())
+				.body(result.body());
+	}
+
+	@PostMapping("/{idempotencyKey}/reconcile")
+	public PaymentResponse reconcile(@PathVariable String idempotencyKey) {
+		return paymentPostingService.reconcile(idempotencyKey);
 	}
 
 	@PostMapping("/authorizations")

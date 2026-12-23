@@ -62,7 +62,7 @@ t4  se as tentativas esgotaram: transação local FAILED / GATEWAY_TIMEOUT
     gateway pode estar AUTHORIZED
 ```
 
-Essa divergência é intencional no passo 1. Conciliar “eu marquei falha, o adquirente autorizou” fica para o passo de consistência. O que o passo 1 garante: o retry **não** cria uma segunda autorização.
+Essa divergência é intencional no passo 1. Conciliar “eu marquei falha, o adquirente autorizou” entra no [`passo-02-consistencia.md`](passo-02-consistencia.md). O que o passo 1 garante: o retry **não** cria uma segunda autorização.
 
 ## Alternativas descartadas
 
@@ -89,6 +89,6 @@ curl -s http://localhost:8080/payments/pay-1
 
 ## O que ficou para os próximos passos
 
-- Captura, estorno e reconciliação.
+- Captura, estorno e reconciliação: [`passo-02-consistencia.md`](passo-02-consistencia.md).
 - Circuit breaker na chamada ao gateway.
 - Máquina de estados da transação com API e fila.

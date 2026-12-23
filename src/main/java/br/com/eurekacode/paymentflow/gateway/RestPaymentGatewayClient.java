@@ -36,6 +36,39 @@ public class RestPaymentGatewayClient implements PaymentGatewayClient {
 		return withRetry(idempotencyKey, () -> callAuthorize(idempotencyKey, request));
 	}
 
+	@Override
+	public GatewayCaptureResponse capture(String idempotencyKey, GatewayCaptureRequest request) {
+		return withRetry(idempotencyKey, () -> callCapture(idempotencyKey, request));
+	}
+
+	@Override
+	public GatewayRefundResponse refund(String idempotencyKey, GatewayRefundRequest request) {
+		return withRetry(idempotencyKey, () -> callRefund(idempotencyKey, request));
+	}
+
+	@Override
+	public GatewayPaymentView find(String authorizationKey) {
+		return inquire(authorizationKey);
+	}
+
+	private GatewayPaymentView inquire(String authorizationKey) {
+		try {
+			return restClient.get()
+					.uri(gatewayBaseUrl() + "/payments/" + authorizationKey)
+					.retrieve()
+					.body(GatewayPaymentView.class);
+		}
+		catch (ResourceAccessException ex) {
+			if (isTimeout(ex)) {
+				throw new GatewayTimeoutException("Gateway inquiry timed out", ex);
+			}
+			throw new GatewayCommunicationException("Gateway is unreachable", ex);
+		}
+		catch (RestClientResponseException ex) {
+			throw new GatewayCommunicationException("Gateway returned " + ex.getStatusCode(), ex);
+		}
+	}
+
 	private GatewayAuthorizationResponse callAuthorize(String idempotencyKey, GatewayAuthorizationRequest request) {
 		try {
 			return restClient.post()
@@ -59,6 +92,42 @@ public class RestPaymentGatewayClient implements PaymentGatewayClient {
 			if (ex.getStatusCode().value() == HttpStatus.UNPROCESSABLE_CONTENT.value()) {
 				throw new GatewayDeclinedException("Gateway declined the authorization");
 			}
+			throw new GatewayCommunicationException("Gateway returned " + ex.getStatusCode(), ex);
+		}
+	}
+
+	private GatewayCaptureResponse callCapture(String idempotencyKey, GatewayCaptureRequest request) {
+		try {
+			return restClient.post()
+					.uri(gatewayBaseUrl() + "/captures")
+					.contentType(MediaType.APPLICATION_JSON)
+					.header(SimulatedGatewayController.IDEMPOTENCY_HEADER, idempotencyKey)
+					.body(request)
+					.retrieve()
+					.body(GatewayCaptureResponse.class);
+		}
+		catch (ResourceAccessException ex) {
+			throw wrapAccessFailure(ex);
+		}
+		catch (RestClientResponseException ex) {
+			throw new GatewayCommunicationException("Gateway returned " + ex.getStatusCode(), ex);
+		}
+	}
+
+	private GatewayRefundResponse callRefund(String idempotencyKey, GatewayRefundRequest request) {
+		try {
+			return restClient.post()
+					.uri(gatewayBaseUrl() + "/refunds")
+					.contentType(MediaType.APPLICATION_JSON)
+					.header(SimulatedGatewayController.IDEMPOTENCY_HEADER, idempotencyKey)
+					.body(request)
+					.retrieve()
+					.body(GatewayRefundResponse.class);
+		}
+		catch (ResourceAccessException ex) {
+			throw wrapAccessFailure(ex);
+		}
+		catch (RestClientResponseException ex) {
 			throw new GatewayCommunicationException("Gateway returned " + ex.getStatusCode(), ex);
 		}
 	}

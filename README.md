@@ -4,37 +4,42 @@
 
 Laboratório incremental de **fluxo de pagamento** em Java 21 e Spring Boot — irmão didático dos labs [`kafka-lab`](https://github.com/victorfpereira/kafka-lab) e [`rabbitmq-lab`](https://github.com/victorfpereira/rabbitmq-lab).
 
-Guia: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md).
+Guias: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) · [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md).
 
 ## O que este lab demonstra
 
 | Capacidade | Como aparece no código |
 |---|---|
 | Autorização REST | `POST /payments/authorizations` |
-| Gateway simulado | `POST /internal/gateway/authorizations` (mesmo processo) |
+| Gateway simulado | `/internal/gateway/*` (mesmo processo) |
 | Timeout na chamada | `read-timeout` no `RestClient` da aplicação |
 | Retry limitado | no máximo `max-attempts` (padrão 2), só em timeout/erro transitório |
-| Idempotência | header `Idempotency-Key`; o mesmo pedido devolve a resposta gravada |
+| Idempotência | header `Idempotency-Key` na autorização, captura e estorno |
 | Falha do gateway | autorização vai para `FAILED` |
+| Captura e estorno | `POST /payments/{key}/captures` e `.../refunds` |
+| Falha no meio | local `CAPTURE_PENDING` / `REFUND_PENDING`; gateway pode já ter confirmado |
+| Reconciliação | `POST /payments/{key}/reconcile` consulta o gateway e alinha o local |
 
-O gateway simulado também é idempotente: a mesma chave não gera uma segunda autorização, mesmo se o cliente repetir a chamada depois de um timeout.
+O gateway simulado também é idempotente: a mesma autorização não gera uma segunda captura, mesmo se o cliente repetir a chamada depois de um timeout.
 
 ## Decisões (resumo)
 
-**Por que a chave de idempotência.** Cliente, proxy ou o próprio retry podem reenviar o mesmo POST. Sem chave, cada reenvio seria uma autorização nova. A chave amarra o pedido HTTP ao resultado já persistido.
+**Por que a chave de idempotência.** Cliente, proxy ou o próprio retry podem reenviar o mesmo POST. Sem chave, cada reenvio seria uma autorização, captura ou estorno novos. A chave amarra o pedido HTTP ao resultado já persistido.
 
-**Por que o retry não pode duplicar a autorização.** Timeout não prova que o gateway falhou. A autorização pode ter concluído depois que o cliente desistiu da resposta. O retry reusa a mesma chave, e o simulador recusa uma segunda autorização da mesma chave.
+**Por que o retry não pode duplicar o posting.** Timeout não prova que o gateway falhou. A captura pode ter concluído depois que o cliente desistiu da resposta. O retry reusa a mesma chave, e o simulador recusa uma segunda captura da mesma autorização.
 
-**Se o gateway responder depois do timeout.** A autorização local vai para `FAILED`/`GATEWAY_TIMEOUT`, enquanto o gateway pode ter autorizado. Essa divergência é visível de propósito. O passo 1 garante que o retry não cria uma segunda autorização.
+**Se o gateway responder depois do timeout.** No passo 1 a autorização local ia para `FAILED`/`GATEWAY_TIMEOUT`, enquanto o gateway podia ter autorizado. No passo 2 a captura no timeout fica `CAPTURE_PENDING`: a autorização continua válida, mas o posting é incerto. A reconciliação lê o gateway e alinha o registro local.
 
-Detalhes: [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md).
+**Por que reconciliar em vez de só retentar.** O retry fecha o buraco se o cliente voltar. A reconciliação fecha mesmo quando ninguém reenvia o POST: consulta o adquirente e copia `AUTHORIZED`, `CAPTURED` ou `REFUNDED`.
+
+Detalhes: passo 1 em [`docs/passo-01-autorizacao.md`](docs/passo-01-autorizacao.md); passo 2 em [`docs/passo-02-consistencia.md`](docs/passo-02-consistencia.md).
 
 ## Stack
 
 | Peça | Uso |
 |------|-----|
 | Java 21 / Spring Boot 4.2.0 | app única |
-| REST + Validation | API de autorização |
+| REST + Validation | API de autorização, captura, estorno e reconcile |
 | RestClient + timeout JDK | chamada ao gateway simulado |
 | Memória (`ConcurrentHashMap`) | transação + ledger do gateway |
 | JUnit 5 + Mockito · JaCoCo | testes unitários e de integração |
@@ -59,23 +64,47 @@ curl -si -X POST http://localhost:8080/payments/authorizations \
   -H "Idempotency-Key: pay-1" \
   -d "{\"amount\":199.90,\"currency\":\"BRL\",\"merchantId\":\"loja-1\",\"cardToken\":\"tok_visa\"}"
 
-# reenvio da mesma chave: 200 e o mesmo authorizationCode
+curl -si -X POST http://localhost:8080/payments/pay-1/captures \
+  -H "Idempotency-Key: cap-1"
+
+# reenvio da captura: 200 e o mesmo captureId
+curl -si -X POST http://localhost:8080/payments/pay-1/captures \
+  -H "Idempotency-Key: cap-1"
+
+curl -si -X POST http://localhost:8080/payments/pay-1/refunds \
+  -H "Idempotency-Key: ref-1"
+
+# captura lenta: timeout, local CAPTURE_PENDING, gateway captura depois
 curl -si -X POST http://localhost:8080/payments/authorizations \
   -H "Content-Type: application/json" \
-  -H "Idempotency-Key: pay-1" \
-  -d "{\"amount\":199.90,\"currency\":\"BRL\",\"merchantId\":\"loja-1\",\"cardToken\":\"tok_visa\"}"
+  -H "Idempotency-Key: pay-split" \
+  -d "{\"amount\":50.00,\"currency\":\"BRL\",\"merchantId\":\"loja-1\",\"cardToken\":\"tok_slow_capture\"}"
 
-curl -s http://localhost:8080/payments/pay-1
+curl -si -X POST http://localhost:8080/payments/pay-split/captures \
+  -H "Idempotency-Key: cap-split"
+
+curl -s http://localhost:8080/payments/pay-split
+curl -si -X POST http://localhost:8080/payments/pay-split/reconcile
+
 curl -s http://localhost:8080/actuator/health
 ```
 
-Tokens do simulador: `tok_visa` (aprova), `tok_fail` (recusa), `tok_slow` (autorização lenta).
+Tokens do simulador: `tok_visa` (aprova), `tok_fail` (recusa), `tok_slow` (autorização lenta), `tok_slow_capture` (captura lenta), `tok_slow_refund` (estorno lento).
 
 ## Fluxo principal
 
 ```text
 POST /payments/authorizations + Idempotency-Key
   → AUTHORIZED | FAILED
+
+POST /payments/{key}/captures + Idempotency-Key
+  → CAPTURE_PENDING → CAPTURED | CAPTURE_PENDING (timeout)
+
+POST /payments/{key}/refunds + Idempotency-Key
+  → REFUND_PENDING → REFUNDED | REFUND_PENDING (timeout)
+
+POST /payments/{key}/reconcile
+  → lê o gateway e alinha o local
 ```
 
 ## Testes
@@ -84,17 +113,17 @@ POST /payments/authorizations + Idempotency-Key
 .\mvnw.cmd test
 ```
 
-Cobre autorização (feliz, timeout, duplicata, falha). Relatório JaCoCo: `target/site/jacoco/index.html`.
+Cobre autorização (feliz, timeout, duplicata, falha), captura, estorno, falha no meio e reconciliação. Relatório JaCoCo: `target/site/jacoco/index.html`.
 
 ## Passos
 
 | Passo | Tema | Doc |
 |------:|------|-----|
 | 1 | Autorização + idempotência + timeout/retry | [`passo-01-autorizacao.md`](docs/passo-01-autorizacao.md) |
+| 2 | Captura, estorno, split-brain e reconciliação | [`passo-02-consistencia.md`](docs/passo-02-consistencia.md) |
 
 ## Fora de escopo (ainda consciente)
 
-- Captura, estorno e reconciliação
 - Circuit breaker
 - Máquina de estados da transação com API + fila
 - Persistência Postgres / Redis

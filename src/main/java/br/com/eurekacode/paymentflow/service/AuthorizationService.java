@@ -3,6 +3,7 @@ package br.com.eurekacode.paymentflow.service;
 import br.com.eurekacode.paymentflow.api.AuthorizationRequest;
 import br.com.eurekacode.paymentflow.api.AuthorizationResponse;
 import br.com.eurekacode.paymentflow.api.IdempotencyConflictException;
+import br.com.eurekacode.paymentflow.api.PaymentResponse;
 import br.com.eurekacode.paymentflow.domain.FailureReason;
 import br.com.eurekacode.paymentflow.domain.PaymentTransaction;
 import br.com.eurekacode.paymentflow.domain.PaymentTransactionStore;
@@ -59,10 +60,10 @@ public class AuthorizationService {
 		}
 	}
 
-	public Optional<AuthorizationResponse> findByIdempotencyKey(String idempotencyKey) {
+	public Optional<PaymentResponse> findByIdempotencyKey(String idempotencyKey) {
 		return store.findByIdempotencyKey(idempotencyKey)
 				.filter(PaymentTransaction::isCompleted)
-				.map(AuthorizationResponse::from);
+				.map(PaymentResponse::from);
 	}
 
 	public void reset() {

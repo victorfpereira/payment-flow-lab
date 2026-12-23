@@ -10,7 +10,10 @@ public record PaymentGatewayProperties(
 		int maxAttempts,
 		String failToken,
 		String slowToken,
-		Duration slowDelay) {
+		Duration slowDelay,
+		String captureSlowToken,
+		String refundSlowToken,
+		Duration postSlowDelay) {
 
 	public PaymentGatewayProperties {
 		if (maxAttempts < 1) {
